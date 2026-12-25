@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use std::{env, fs, path::PathBuf, process::Command};
 fn main() {
+    // Unit test binaries omit the panel imports.
+    if env::var("PROFILE").as_deref() == Ok("release") {
+        println!("cargo:rustc-link-lib=delayimp");
+        for dll in ["gdiplus.dll", "comdlg32.dll", "dwmapi.dll", "crypt32.dll"] {
+            println!("cargo:rustc-link-arg-bin=glidebind=/DELAYLOAD:{dll}");
+        }
+    }
     println!("cargo:rerun-if-changed=assets/Mouse.ico");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let sdk = PathBuf::from(env::var_os("ProgramFiles(x86)").unwrap()).join("Windows Kits/10/bin");

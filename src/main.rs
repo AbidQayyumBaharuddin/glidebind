@@ -136,6 +136,7 @@ struct App {
     h: HWND,
     tx: Sender<Job>,
     rx: Receiver<Reply>,
+    released_startup_pages: bool,
     busy: bool,
     writing: bool,
     queued: Option<Job>,
@@ -166,6 +167,7 @@ impl App {
             h,
             tx,
             rx,
+            released_startup_pages: false,
             busy: false,
             writing: false,
             queued: None,
@@ -358,6 +360,8 @@ impl App {
             self.hide();
             return;
         }
+        KillTimer(self.h, IDLE_RELEASE);
+        self.start(Job::Read);
         self.renderer = Renderer::init();
         if !self.visible() {
             return;
@@ -374,7 +378,6 @@ impl App {
         ShowWindow(self.h, SW_SHOW);
         SetForegroundWindow(self.h);
         SetTimer(self.h, 3, 1500, None);
-        self.start(Job::Read);
     }
     unsafe fn hide(&mut self) {
         if !self.visible() {
@@ -382,6 +385,12 @@ impl App {
         }
         KillTimer(self.h, 3);
         ShowWindow(self.h, SW_HIDE);
+        if self.style.glass {
+            set_glass(self.h, &mut self.style, false);
+        }
+        if !self.exiting && !self.released_startup_pages {
+            SetTimer(self.h, IDLE_RELEASE, 1500, None);
+        }
         self.renderer = None;
         self.layout = Layout::default();
         self.view = View::default();
@@ -674,6 +683,15 @@ impl App {
             }
             WM_TIMER => match a {
                 1 if !self.busy => self.start(Job::Battery),
+                IDLE_RELEASE if !self.busy => {
+                    KillTimer(self.h, IDLE_RELEASE);
+                    if !self.visible() && !self.released_startup_pages {
+                        // Reclaim startup pages once, then keep frequently used pages warm.
+                        // This changes residency, not the private commit or working set limits.
+                        self.released_startup_pages = true;
+                        SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+                    }
+                }
                 2 => {
                     KillTimer(self.h, 2);
                     self.automatic()
@@ -725,8 +743,10 @@ impl App {
         }
     }
 }
+const IDLE_RELEASE: usize = 4;
 fn main() {
     unsafe {
+        SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
         SetProcessDPIAware();
         let mutex = CreateMutexW(null(), 1, w!("Local\\MHelperA7V2"));
         if mutex.is_null() {

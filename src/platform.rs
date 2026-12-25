@@ -119,6 +119,9 @@ pub unsafe fn glass(win: HWND, s: &mut Style) {
     for (a, v) in [(33u32, 2i32), (34, -2)] {
         DwmSetWindowAttribute(win, a, (&v as *const i32).cast(), 4);
     }
+    set_glass(win, s, enabled);
+}
+pub unsafe fn set_glass(win: HWND, s: &mut Style, enabled: bool) {
     let mut policy = Policy {
         state: if enabled { 4 } else { 0 },
         flags: 0,

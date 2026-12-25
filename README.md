@@ -10,6 +10,12 @@ Exit the earlier GlideBind or M-Helper tray first. Extract the package and run G
 
 Existing appearance settings, automatic profile rules and compatible local backups are shared with the earlier build. If an old startup shortcut is enabled, disable it in the old app before switching builds.
 
+## Tray memory
+
+Closing the panel releases its renderer and disables the window blur. After the first uninterrupted 1.5 seconds hidden with the worker idle, GlideBind asks Windows to trim the process working set once. Reopening cancels the pending request. Later closes leave frequently used pages resident. Windows may need to reload pages on the first reopen, especially under memory pressure.
+
+Compare working set and private bytes separately after several reopenings. The trim affects page residency and does not free committed allocations or impose a RAM limit.
+
 ## Compatibility and precautions
 
 Only one A7 V2 Ultra+ has been tested. Configuration requires the stock 3837:100B receiver, interface 02, collection 02, mouse ID 3837:4021 and mouse firmware 5.46.2.4. A shared receiver ID alone is insufficient. Other mouse firmware is read-only when replies are compatible. USB cable configuration, Bluetooth, other models, docks and firmware updates are unsupported.
