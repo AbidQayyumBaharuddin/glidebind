@@ -48,7 +48,7 @@ Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from t
 </td></tr>
 </table>
 
-*The panels and tray number were rendered with GlideBind’s own drawing code using sample data and solid backgrounds. The [logo](docs/images/logo.svg) is separate from the live battery icon.*
+*The panels and tray number were rendered with GlideBind’s own drawing code using sample data and solid backgrounds. The gold [GlideBind logo](docs/images/logo.svg) identifies the app in Windows. The tray icon shows the battery percentage.*
 
 ## Privacy and recovery
 

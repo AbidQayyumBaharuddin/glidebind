@@ -8,7 +8,7 @@ fn main() {
             println!("cargo:rustc-link-arg-bin=glidebind=/DELAYLOAD:{dll}");
         }
     }
-    println!("cargo:rerun-if-changed=assets/Mouse.ico");
+    println!("cargo:rerun-if-changed=assets/GlideBind.ico");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let sdk = PathBuf::from(env::var_os("ProgramFiles(x86)").unwrap()).join("Windows Kits/10/bin");
     let rc = fs::read_dir(sdk)
@@ -18,7 +18,7 @@ fn main() {
         .filter(|p| p.exists())
         .max()
         .expect("Install Windows SDK");
-    fs::write(out.join("app.rc"), "1 ICON \"Mouse.ico\"\n").unwrap();
+    fs::write(out.join("app.rc"), "1 ICON \"GlideBind.ico\"\n").unwrap();
     let res = out.join("app.res");
     assert!(Command::new(rc)
         .current_dir("assets")
