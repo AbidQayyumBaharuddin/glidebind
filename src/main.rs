@@ -34,6 +34,8 @@ const SHOW: u32 = WM_APP + 14;
 const EXIT: u32 = WM_APP + 15;
 const PAINT: u32 = WM_APP + 16;
 const THEME: u32 = WM_APP + 17;
+const TRAY_EVENT: u32 = WM_APP + 20;
+const RESTORE_ICON: u32 = WM_APP + 21;
 const CALLBACK: u32 = WM_APP + 1;
 const CLASS: *const u16 = w!("GlideBindRust");
 #[derive(Clone)]
@@ -117,7 +119,14 @@ unsafe extern "system" fn changed(
 }
 // No references to App cross the callback boundary. Modal dialogs may pump messages.
 unsafe extern "system" fn proc(h: HWND, m: u32, a: usize, b: isize) -> isize {
+    // Explorer can send notifications directly, bypassing GetMessage.
+    // Queue a distinct event so modal message loops cannot recursively relay it.
     let event = match m {
+        CALLBACK => {
+            PostMessageW(h, TRAY_EVENT, a, b);
+            return 0;
+        }
+        x if x >= 0xc000 && x == RegisterWindowMessageW(w!("TaskbarCreated")) => RESTORE_ICON,
         WM_PAINT => {
             ValidateRect(h, null());
             PAINT
@@ -661,7 +670,7 @@ impl App {
             return;
         }
         match id {
-            CALLBACK => match b as u32 {
+            CALLBACK | TRAY_EVENT => match b as u32 {
                 WM_LBUTTONUP => self.open(),
                 WM_RBUTTONUP => self.context(),
                 _ => {}
@@ -735,7 +744,9 @@ impl App {
                     if hit.is_some() { IDC_HAND } else { IDC_ARROW },
                 ));
             }
-            _ if id == restart => tray(self.h, self.level, self.style.accent, true, false),
+            _ if id == RESTORE_ICON || id == restart => {
+                tray(self.h, self.level, self.style.accent, true, false)
+            }
             _ => {
                 TranslateMessage(&m);
                 DispatchMessageW(&m);
@@ -818,6 +829,55 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sent_tray_clicks_reach_the_queue_once() {
+        unsafe {
+            let class = w!("GlideBindCallbackTest");
+            let instance = GetModuleHandleW(null());
+            let wc = WNDCLASSW {
+                hInstance: instance,
+                lpszClassName: class,
+                lpfnWndProc: Some(proc),
+                ..zeroed()
+            };
+            assert_ne!(RegisterClassW(&wc), 0);
+            let h = CreateWindowExW(
+                0,
+                class,
+                null(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                HWND_MESSAGE,
+                null_mut(),
+                instance,
+                null(),
+            );
+            assert!(!h.is_null());
+            let mut m = zeroed();
+            for button in [WM_LBUTTONUP, WM_RBUTTONUP] {
+                SendMessageW(h, CALLBACK, 1, button as isize);
+                assert_ne!(
+                    PeekMessageW(&mut m, h, TRAY_EVENT, TRAY_EVENT, PM_REMOVE),
+                    0
+                );
+                assert_eq!((m.wParam, m.lParam), (1, button as isize));
+                assert_eq!(
+                    PeekMessageW(&mut m, h, TRAY_EVENT, TRAY_EVENT, PM_REMOVE),
+                    0
+                );
+            }
+            SendMessageW(h, RegisterWindowMessageW(w!("TaskbarCreated")), 0, 0);
+            assert_ne!(
+                PeekMessageW(&mut m, h, RESTORE_ICON, RESTORE_ICON, PM_REMOVE),
+                0
+            );
+            DestroyWindow(h);
+            UnregisterClassW(class, instance);
+        }
+    }
     #[test]
     fn privacy() {
         assert_eq!(
