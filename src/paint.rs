@@ -79,11 +79,15 @@ impl Canvas {
         let mut fmt = null_mut();
         let mut fill = null_mut();
         GdipCreateFontFamilyFromName(
-            wide(if semi {
-                "Segoe UI Semibold"
-            } else {
-                "Segoe UI"
-            })
+            wide(
+                if matches!(s.chars().next(), Some('\u{e000}'..='\u{f8ff}')) {
+                    "Segoe MDL2 Assets"
+                } else if semi {
+                    "Segoe UI Semibold"
+                } else {
+                    "Segoe UI"
+                },
+            )
             .as_ptr(),
             null_mut(),
             &mut family,
@@ -199,6 +203,23 @@ impl Renderer {
             }
             let mut r = rect(item.x, y, item.w, item.h);
             match item.kind {
+                5 => {
+                    if hover == Some(i) || focus == Some(i) {
+                        c.tile(
+                            r,
+                            if s.light { 0x14000000 } else { 0x22ffffff },
+                            if focus == Some(i) { fg } else { 0 },
+                            scale,
+                        );
+                    }
+                    let glyph = match item.action {
+                        Action::Refresh => "\u{e72c}",
+                        Action::Page(1) => "\u{e713}",
+                        Action::Page(_) => "\u{e72b}",
+                        _ => "\u{e8bb}",
+                    };
+                    c.text(r, glyph, fg, 14., false, 1);
+                }
                 0 => {
                     let text = if item.selected { ink(s.accent) } else { fg };
                     let fill = if item.selected {
@@ -255,9 +276,17 @@ impl Renderer {
                         r.X += 29.;
                         r.Width -= 29.;
                     }
+                    let tip = hover
+                        .or(focus)
+                        .and_then(|i| layout.items.get(i))
+                        .filter(|it| it.kind == 5 && item.kind == 3);
+                    let mut label = r;
+                    if item.kind == 3 {
+                        label.Width -= 112.;
+                    }
                     c.text(
-                        r,
-                        &item.text,
+                        label,
+                        tip.map_or(&item.text, |it| &it.text),
                         if item.kind == 3 { dim } else { fg },
                         match item.kind {
                             2 => 21.,

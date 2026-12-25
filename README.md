@@ -24,6 +24,8 @@ Export each profile from M HUB as an independent fallback and close it before ed
 
 ## Controls
 
+The title bar has Refresh, Advanced and Hide to tray (×). In Advanced, the back arrow returns to the overview. Hover or tab to an icon for its label. To quit completely, choose Exit from the tray menu.
+
 - Left-click the battery icon for the overview. Select a setting, review it, then choose Apply or Cancel. Escape, Hide and clicking outside dismiss the panel. Tab, Shift+Tab, Space, Enter and the mouse wheel are supported.
 - The red, blue and green dots identify DPI stages 1–3. Hover for the LED label. Selecting a stage affects both wired and wireless stage fields. Polling values represent requested settings, not measured throughput.
 - Side buttons support A–Z and F1–F12 with Ctrl, Alt and Shift. Reset restores the factory action. Macro assignments are protected.

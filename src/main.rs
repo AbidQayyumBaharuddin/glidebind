@@ -920,6 +920,16 @@ mod tests {
         for page in 0..3 {
             v.page = page;
             let ui = Layout::new(&v, 0, false, 0);
+            for action in [
+                Action::Refresh,
+                Action::Page(u8::from(page == 0)),
+                Action::Hide,
+            ] {
+                let mut hits = ui.items.iter().filter(|it| it.action == action);
+                let icon = hits.next().unwrap();
+                assert!(icon.active() && icon.y + icon.h <= 50.);
+                assert!(hits.next().is_none());
+            }
             for i in &ui.items {
                 assert!(i.x >= 0. && i.x + i.w <= 386. && i.y + i.h <= ui.h);
             }

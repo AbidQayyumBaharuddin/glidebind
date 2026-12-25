@@ -44,7 +44,7 @@ pub struct Item {
 }
 impl Item {
     pub fn active(&self) -> bool {
-        self.kind == 0 && self.action != Action::None
+        matches!(self.kind, 0 | 5) && self.action != Action::None
     }
 }
 #[derive(Default)]
@@ -147,9 +147,37 @@ impl Layout {
                 )
             })
             .unwrap_or_else(|| "Offline".into());
-        l.text("A7 V2 Ultra+", status, 29., 2);
+        l.text("A7 V2 Ultra+", "", 29., 2);
+        if v.pending.is_none() {
+            let mut icon = |x, name: &str, action| {
+                l.items.push(Item {
+                    x,
+                    y: 15.,
+                    w: 34.,
+                    h: 34.,
+                    text: name.into(),
+                    right: String::new(),
+                    selected: false,
+                    action,
+                    kind: 5,
+                })
+            };
+            icon(
+                if v.state.is_some() { 258. } else { 296. },
+                "Refresh",
+                Action::Refresh,
+            );
+            if v.state.is_some() {
+                if v.page == 0 {
+                    icon(296., "Advanced", Page(1));
+                } else {
+                    icon(296., "Overview", Page(0));
+                }
+            }
+            icon(334., "Hide to tray", Action::Hide);
+        }
         l.h += 6.;
-        l.text(&v.note, "", 17., 3);
+        l.text(&v.note, status, 17., 3);
         if let Some(s) = v.state {
             l.readonly = !s.supported();
             let d = s.d;
@@ -302,30 +330,19 @@ impl Layout {
                     );
                 }
             }
-            l.h += 14.;
-            l.text("", "", 1., 4);
-            l.h += 10.;
             if let Some((_, question)) = &v.pending {
+                l.h += 14.;
+                l.text("", "", 1., 4);
+                l.h += 10.;
                 l.line(question, "");
                 l.row(2);
                 l.btn("Cancel", false, Action::Cancel);
                 l.btn("Apply", true, Action::Apply)
-            } else {
-                l.row(3);
-                l.btn("Refresh", false, Action::Refresh);
-                l.btn(
-                    if v.page == 0 { "Advanced" } else { "Overview" },
-                    false,
-                    Page(u8::from(v.page == 0)),
-                );
-                l.btn("Hide", false, Action::Hide)
             }
         } else {
             l.style(theme, custom, accent);
-            l.row(3);
+            l.row(1);
             l.btn("Diagnostics", false, Action::Report);
-            l.btn("Refresh", false, Action::Refresh);
-            l.btn("Hide", false, Action::Hide)
         }
         l.h += 15.;
         l
