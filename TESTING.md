@@ -19,3 +19,9 @@ Tested scanner classification, ambiguous and unknown interfaces, read-only contr
 ## 0.5.1-alpha
 
 Every catalogue ID was tested for exclusion from the command registry. Synthetic tests cover mixed devices, receiver ambiguity, malformed IDs and V2 identity parsing. On one A7 V2 Ultra+ the scanner returned the expected model, firmware, battery and Windows button information. The receiver identity-only path was checked separately. Fifteen temporary settings trials covered DPI value, count, rate, three filters, mode, lift-off, debounce, sleep, stage, both side buttons and both alternate profile slots. The original 63 bytes were verified after each trial and again against the pre-test backup after restart. Other models remain untested on hardware.
+
+## 0.6.0-alpha
+
+23 tests passed. Synthetic exchanges cover HID++ feature lookup, mouse type, legacy and extended readings, malformed replies, Razer transaction and checksum checks and both rate formats. No Logitech or Razer hardware was available. Validate Windows collection access and compare each reading with the vendor app on the same connection before claiming model support.
+
+The A7 V2 Ultra+ passed all 15 trials described above. One filter trial returned a wake prompt. Restoration was verified before retrying successfully. Four panel cycles passed, and the final profile matched the encrypted backup byte for byte after restart.

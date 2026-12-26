@@ -48,7 +48,7 @@ const MCHOSE: &[(&str, &str)] = &[
     ("3837:402A", "MCHOSE V7"),
     ("3837:4029", "MCHOSE G3 V3"),
 ];
-const LOGITECH: &[(&str, &str)] = &[
+pub(super) const LOGITECH: &[(&str, &str)] = &[
     ("046D:C08B", "Logitech G502 HERO"),
     ("046D:C08D", "Logitech G502 Wireless"),
     ("046D:407F", "Logitech G502 Wireless"),
@@ -60,7 +60,7 @@ const LOGITECH: &[(&str, &str)] = &[
     ("046D:C095", "Logitech G502 X Plus"),
     ("046D:4099", "Logitech G502 X Plus"),
 ];
-const RAZER: &[(&str, &str)] = &[
+pub(super) const RAZER: &[(&str, &str)] = &[
     ("1532:007A", "Razer Viper Ultimate"),
     ("1532:007B", "Razer Viper Ultimate"),
     ("1532:00A5", "Razer Viper V2 Pro"),
@@ -84,6 +84,7 @@ pub fn passive(id: &str, caps: Capabilities) -> Row {
     let model = TABLES.into_iter().flatten().find(|(key, _)| *key == id);
     let (name, status) = match model {
         Some((_, name)) => (*name, "Read only"),
+        None if super::telemetry::receiver(id) => ("Logitech LIGHTSPEED", "Read only"),
         None if id.starts_with("046D:") => ("Logitech interface", "Unverified"),
         None if id.starts_with("1532:") => ("Razer interface", "Unverified"),
         None if id.starts_with("3837:") => ("MCHOSE interface", "Unverified"),

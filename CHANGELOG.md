@@ -1,3 +1,8 @@
+# 0.6.0-alpha
+
+- Added experimental on-demand Logitech HID++ and Razer readings to Devices. Battery, active DPI and polling rate appear independently when available.
+- Recognise eight LIGHTSPEED receiver IDs. All new paths remain read-only and separate from profile management.
+
 # 0.5.1-alpha
 
 - Added 45 read-only hardware ID entries across MCHOSE, Logitech and Razer. Only the verified A7 receiver and firmware allow writes.

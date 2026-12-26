@@ -229,7 +229,12 @@ impl Layout {
             }
             for row in &v.devices {
                 l.h += 8.;
-                l.text(&format!("{}\n{}", row.name, row.detail), row.status, 58., 8);
+                l.text(
+                    &format!("{}\n{}", row.name, row.detail),
+                    row.status,
+                    if row.detail.contains('\n') { 80. } else { 58. },
+                    8,
+                );
             }
             l.h += 14.;
             l.text("Button counts come from Windows. No serials.", "", 18., 7);

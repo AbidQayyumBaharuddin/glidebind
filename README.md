@@ -37,7 +37,7 @@ Hover or tab to a setting for a hint in the status line. Use **DPI**, **Buttons*
 
 ### Check compatibility
 
-Open **Devices** to scan locally. The scanner recognises selected MCHOSE, Logitech and Razer IDs. It shows Windows button counts and horizontal scroll support when reported. Shared receivers may hide a model. Only a registered driver can verify a receiver and mouse. Unrecognised devices receive no vendor commands. The A7 V2 Ultra+ remains the only configurable model.
+Open **Devices** to scan locally. The scanner recognises selected MCHOSE, Logitech and Razer IDs. It shows Windows button counts and horizontal scroll support when reported. Experimental Logitech HID++ and Razer readers show battery, active DPI and polling rate when available. Select **Scan again** to refresh. These readings are simulated in the image below and await hardware validation. Shared receivers may hide a model. Only a registered driver can verify a receiver and mouse. Unrecognised devices receive no vendor commands. The A7 V2 Ultra+ remains the only configurable model.
 
 <img src="docs/images/scanner.png" width="390" alt="Local scanner with a supported A7 and simulated read-only Logitech, Razer and MCHOSE devices">
 

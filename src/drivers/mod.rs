@@ -2,6 +2,7 @@
 //! Drivers own all vendor traffic. Discovery never grants write access.
 pub mod catalog;
 pub mod mchose;
+mod telemetry;
 use crate::platform;
 use catalog::{Inventory, Row};
 use std::path::PathBuf;
@@ -167,7 +168,9 @@ pub fn scan(verified: Option<&State>) -> Vec<Row> {
             } else {
                 None
             };
-            classify(ids, verified, paired)
+            let mut rows = classify(ids.clone(), verified, paired);
+            telemetry::populate(&ids, &mut rows);
+            rows
         }
         None => vec![Row::new("Windows device list", "Try again", "Scan failed")],
     }

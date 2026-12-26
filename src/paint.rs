@@ -310,14 +310,16 @@ impl Renderer {
                     );
                     let (name, detail) = item.text.split_once('\n').unwrap_or((&item.text, ""));
                     c.text(rect(r.X + 40., y + 6., 205., 23.), name, fg, 13., true, 0);
-                    c.text(
-                        rect(r.X + 40., y + 29., 288., 21.),
-                        detail,
-                        dim,
-                        11.,
-                        false,
-                        0,
-                    );
+                    for (i, line) in detail.lines().enumerate() {
+                        c.text(
+                            rect(r.X + 40., y + 29. + i as f32 * 22., 288., 21.),
+                            line,
+                            if i == 0 { dim } else { fg },
+                            11.,
+                            i > 0,
+                            0,
+                        );
+                    }
                     c.text(
                         rect(r.X + 244., y + 6., 84., 23.),
                         &item.right,
