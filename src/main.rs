@@ -1,0 +1,860 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#![cfg_attr(not(test), windows_subsystem = "windows")]
+mod device;
+mod layout;
+mod paint;
+mod platform;
+use device::{Data, Edit, Mouse, State};
+use layout::{Action, Layout, View};
+use paint::{Frame, Renderer, Style};
+use platform::*;
+use std::{
+    collections::BTreeMap,
+    mem::zeroed,
+    path::PathBuf,
+    ptr::{null, null_mut},
+    sync::mpsc::{channel, Receiver, Sender},
+};
+use windows_sys::{
+    core::w,
+    Win32::{
+        Foundation::*,
+        Graphics::Gdi::*,
+        System::{LibraryLoader::*, Threading::*},
+        UI::{Accessibility::*, HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+    },
+};
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+const REPLY: u32 = WM_APP + 11;
+const BLUR: u32 = WM_APP + 12;
+const FOCUS: u32 = WM_APP + 13;
+const SHOW: u32 = WM_APP + 14;
+const EXIT: u32 = WM_APP + 15;
+const PAINT: u32 = WM_APP + 16;
+const THEME: u32 = WM_APP + 17;
+const CALLBACK: u32 = WM_APP + 1;
+const CLASS: *const u16 = w!("GlideBindRust");
+#[derive(Clone)]
+enum Job {
+    Battery,
+    Read,
+    Edit(Data, Edit),
+    Save(Data),
+    Restore(Data, PathBuf),
+    Auto(u8),
+}
+impl Job {
+    fn write(&self) -> bool {
+        !matches!(self, Self::Battery | Self::Read)
+    }
+}
+struct Reply {
+    job: Job,
+    result: device::Result<State>,
+    original: Option<u8>,
+}
+fn run_job(job: &Job, original: &mut Option<u8>) -> device::Result<State> {
+    let mut m = Mouse::open(!matches!(job, Job::Battery))?;
+    match job {
+        Job::Battery | Job::Read => {}
+        Job::Save(d) => {
+            if *d != m.state.d {
+                return Err("Refresh first");
+            }
+            m.save(true)?;
+        }
+        Job::Edit(d, e) => m.apply(*d, e)?,
+        Job::Restore(d, file) => m.restore(*d, file)?,
+        Job::Auto(slot) => {
+            *original = Some(m.state.d[0]);
+            if *slot != m.state.d[0] {
+                m.apply(m.state.d, &Edit::Slot(*slot))?;
+            }
+        }
+    }
+    Ok(m.state)
+}
+// The worker owns all configuration traffic. The UI sees owned snapshots only.
+fn worker(hwnd: usize) -> (Sender<Job>, Receiver<Reply>) {
+    let (tx, rx) = channel();
+    let (back, results) = channel();
+    std::thread::spawn(move || {
+        while let Ok(job) = rx.recv() {
+            let mut original = None;
+            let result = run_job(&job, &mut original);
+            if back
+                .send(Reply {
+                    job,
+                    result,
+                    original,
+                })
+                .is_err()
+            {
+                break;
+            }
+            unsafe {
+                PostMessageW(hwnd as HWND, REPLY, 0, 0);
+            }
+        }
+    });
+    (tx, results)
+}
+unsafe extern "system" fn changed(
+    _: HWINEVENTHOOK,
+    _: u32,
+    _: HWND,
+    _: i32,
+    _: i32,
+    _: u32,
+    _: u32,
+) {
+    let h = FindWindowW(CLASS, null());
+    if !h.is_null() {
+        PostMessageW(h, FOCUS, 0, 0);
+    }
+}
+// No references to App cross the callback boundary. Modal dialogs may pump messages.
+unsafe extern "system" fn proc(h: HWND, m: u32, a: usize, b: isize) -> isize {
+    let event = match m {
+        WM_PAINT => {
+            ValidateRect(h, null());
+            PAINT
+        }
+        WM_ERASEBKGND => return 1,
+        WM_ACTIVATE if a & 65535 == 0 => BLUR,
+        WM_CLOSE => WM_APP + 19,
+        WM_SETTINGCHANGE | WM_THEMECHANGED | WM_DWMCOLORIZATIONCOLORCHANGED => THEME,
+        WM_ENDSESSION if a != 0 => EXIT,
+        _ => return DefWindowProcW(h, m, a, b),
+    };
+    PostMessageW(h, event, 0, 0);
+    0
+}
+struct App {
+    h: HWND,
+    tx: Sender<Job>,
+    rx: Receiver<Reply>,
+    busy: bool,
+    writing: bool,
+    queued: Option<Job>,
+    view: View,
+    layout: Layout,
+    style: Style,
+    renderer: Option<Renderer>,
+    scale: f32,
+    scroll: f32,
+    limit: f32,
+    hover: Option<usize>,
+    focus: Option<usize>,
+    pressed: Option<usize>,
+    warned: bool,
+    level: Option<u8>,
+    misses: u8,
+    rules: BTreeMap<String, u8>,
+    hook: HWINEVENTHOOK,
+    base: Option<u8>,
+    active: Option<u8>,
+    retries: u8,
+    exiting: bool,
+}
+impl App {
+    unsafe fn new(h: HWND) -> Self {
+        let (tx, rx) = worker(h as usize);
+        let mut a = Self {
+            h,
+            tx,
+            rx,
+            busy: false,
+            writing: false,
+            queued: None,
+            view: View {
+                side: 3,
+                ..View::default()
+            },
+            layout: Layout::default(),
+            style: style(),
+            renderer: None,
+            scale: GetDpiForWindow(h) as f32 / 96.,
+            scroll: 0.,
+            limit: 0.,
+            hover: None,
+            focus: None,
+            pressed: None,
+            warned: false,
+            level: None,
+            misses: 0,
+            rules: BTreeMap::new(),
+            hook: null_mut(),
+            base: None,
+            active: None,
+            retries: 0,
+            exiting: false,
+        };
+        tray(h, None, a.style.accent, true, false);
+        SetTimer(h, 1, 300000, None);
+        a.load_rules();
+        a
+    }
+    fn visible(&self) -> bool {
+        self.renderer.is_some()
+    }
+    fn start(&mut self, job: Job) {
+        if self.busy {
+            if job.write() || self.queued.is_none() {
+                self.queued = Some(job)
+            }
+            return;
+        }
+        self.writing = job.write();
+        self.busy = self.tx.send(job).is_ok();
+    }
+    unsafe fn load_rules(&mut self) {
+        self.rules = rules();
+        if !self.rules.is_empty() && self.hook.is_null() {
+            self.hook = SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                null_mut(),
+                Some(changed),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+            );
+        }
+        if self.rules.is_empty() && !self.hook.is_null() {
+            UnhookWinEvent(self.hook);
+            self.hook = null_mut();
+        }
+        if !self.rules.is_empty() || self.base.is_some() {
+            self.schedule(700)
+        }
+    }
+    unsafe fn schedule(&self, delay: u32) {
+        SetTimer(self.h, 2, delay, None);
+    }
+    unsafe fn automatic(&mut self) {
+        if self.visible() {
+            return;
+        }
+        if self.busy {
+            self.schedule(1000);
+            return;
+        }
+        let Some(path) = foreground() else { return };
+        let target = self.rules.get(&path).copied();
+        if target != self.active || self.retries > 0 || target.is_none() && self.base.is_some() {
+            if let Some(slot) = target.or(self.base) {
+                self.start(Job::Auto(slot))
+            }
+        }
+    }
+    unsafe fn reply(&mut self) {
+        let Ok(Reply {
+            job,
+            result,
+            original,
+        }) = self.rx.try_recv()
+        else {
+            return;
+        };
+        self.busy = false;
+        self.writing = false;
+        if let Ok(s) = result {
+            if self.level != Some(s.info[9]) {
+                self.level = Some(s.info[9]);
+                tray(
+                    self.h,
+                    self.level,
+                    self.style.accent,
+                    false,
+                    alert(&mut self.warned, self.level),
+                );
+            }
+        }
+        if let Job::Auto(slot) = job {
+            if self.base.is_none() {
+                self.base = original;
+            }
+            if result.is_ok() {
+                self.retries = 0;
+                if Some(slot) == self.base {
+                    self.active = None;
+                    self.base = None;
+                } else {
+                    self.active = Some(slot);
+                }
+            } else if self.retries < 3 && !self.exiting {
+                self.retries += 1;
+                self.schedule(2300);
+            } else {
+                self.retries = 0;
+                if self.exiting {
+                    msg(self.h,"GlideBind","Could not verify the original slot. Wake the mouse and check its active profile.",false);
+                    self.base = None;
+                }
+            }
+        }
+        if matches!(job, Job::Battery) && result.is_err() {
+            self.level = None;
+            tray(self.h, None, self.style.accent, false, false);
+        }
+        if self.visible() && !matches!(job, Job::Battery | Job::Auto(_)) {
+            let poll = matches!(job, Job::Read) && self.view.state.is_some();
+            let skip = poll
+                && (self.view.pending.is_some() || self.view.page != 0 || self.queued.is_some());
+            if !skip {
+                let changed = match result {
+                    Ok(s) => {
+                        self.misses = 0;
+                        let unchanged = matches!(job, Job::Read) && self.view.state == Some(s);
+                        self.view.state = Some(s);
+                        if !unchanged {
+                            let i = s.info;
+                            self.view.note = match job {
+                                Job::Save(_) => "Backup saved and verified".into(),
+                                Job::Restore(..) => "Restore verified".into(),
+                                Job::Edit(..) => "Change verified".into(),
+                                _ if !s.supported() => "Read-only firmware".into(),
+                                _ => format!(
+                                    "GlideBind   /   Firmware {}.{}.{}.{}",
+                                    i[4], i[5], i[6], i[7]
+                                ),
+                            };
+                        }
+                        !unchanged
+                    }
+                    Err(e) => {
+                        self.misses = self.misses.saturating_add(1);
+                        if poll && self.misses < 3 {
+                            false
+                        } else {
+                            self.view.state = None;
+                            self.view.page = 0;
+                            self.view.note = e.into();
+                            if job.write() {
+                                msg(self.h, "GlideBind", e, false);
+                            }
+                            true
+                        }
+                    }
+                };
+                if changed {
+                    self.layout();
+                }
+            }
+        }
+        if self.exiting {
+            self.exit();
+            return;
+        }
+        if let Some(next) = self.queued.take() {
+            self.start(next)
+        }
+    }
+    unsafe fn open(&mut self) {
+        if self.visible() {
+            self.hide();
+            return;
+        }
+        self.renderer = Renderer::init();
+        if !self.visible() {
+            return;
+        }
+        self.view = View {
+            note: "Reading receiver...".into(),
+            side: 3,
+            ..View::default()
+        };
+        self.style = style();
+        glass(self.h, &mut self.style);
+        self.scroll = 0.;
+        self.layout();
+        ShowWindow(self.h, SW_SHOW);
+        SetForegroundWindow(self.h);
+        SetTimer(self.h, 3, 1500, None);
+        self.start(Job::Read);
+    }
+    unsafe fn hide(&mut self) {
+        if !self.visible() {
+            return;
+        }
+        KillTimer(self.h, 3);
+        ShowWindow(self.h, SW_HIDE);
+        self.renderer = None;
+        self.layout = Layout::default();
+        self.view = View::default();
+        if matches!(self.queued, Some(Job::Read)) {
+            self.queued = None
+        }
+        if !self.rules.is_empty() || self.base.is_some() {
+            self.schedule(700)
+        }
+    }
+    unsafe fn exit(&mut self) {
+        self.exiting = true;
+        self.hide();
+        if self.busy {
+            return;
+        }
+        if let Some(slot) = self.base {
+            self.start(Job::Auto(slot));
+            return;
+        }
+        if !self.hook.is_null() {
+            UnhookWinEvent(self.hook);
+        }
+        remove(self.h);
+        PostQuitMessage(0);
+    }
+    unsafe fn layout(&mut self) {
+        self.layout = Layout::new(
+            &self.view,
+            self.style.theme,
+            self.style.custom,
+            self.style.accent,
+        );
+        self.focus = None;
+        self.hover = None;
+        self.pressed = None;
+        let mut a: RECT = zeroed();
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut a as *mut RECT).cast(), 0);
+        let margin = (12. * self.scale) as i32;
+        let w = (386. * self.scale).round() as i32;
+        let h = ((self.layout.h * self.scale).ceil() as i32).min(a.bottom - a.top - margin * 2);
+        self.limit = (self.layout.h - h as f32 / self.scale).max(0.);
+        self.scroll = if self.view.pending.is_some() {
+            self.limit
+        } else {
+            self.scroll.min(self.limit)
+        };
+        SetWindowPos(
+            self.h,
+            HWND_TOPMOST,
+            a.right - w - margin,
+            a.bottom - h - margin,
+            w,
+            h,
+            SWP_NOACTIVATE,
+        );
+        self.paint();
+    }
+    unsafe fn paint(&self) {
+        if let Some(r) = &self.renderer {
+            r.draw(
+                self.h,
+                Frame {
+                    layout: &self.layout,
+                    style: self.style,
+                    scale: self.scale,
+                    scroll: self.scroll,
+                    hover: self.hover,
+                    focus: self.focus,
+                },
+            );
+        }
+    }
+    unsafe fn theme(&mut self) {
+        self.style = style();
+        tray(self.h, self.level, self.style.accent, false, false);
+        if self.visible() {
+            glass(self.h, &mut self.style);
+            self.layout();
+        }
+    }
+    unsafe fn operation(&mut self, job: Job) {
+        self.view.pending = None;
+        self.view.note = if matches!(job, Job::Save(_)) {
+            "Saving backup..."
+        } else {
+            "Applying and checking..."
+        }
+        .into();
+        self.start(job);
+        self.layout();
+    }
+    unsafe fn click(&mut self, i: usize) {
+        if self.writing || self.queued.as_ref().is_some_and(Job::write) {
+            return;
+        }
+        let Some(item) = self.layout.items.get(i) else {
+            return;
+        };
+        let action = item.action.clone();
+        let label = item.text.clone();
+        let state = self.view.state;
+        use Action::*;
+        match action {
+            Change(e) => {
+                let q = layout::question(&e, &label);
+                self.view.pending = Some((e, q));
+                self.layout();
+                return;
+            }
+            Apply => {
+                if let (Some(s), Some((edit, _))) = (state, self.view.pending.take()) {
+                    self.operation(Job::Edit(s.d, edit));
+                }
+                return;
+            }
+            Hide => {
+                self.hide();
+                return;
+            }
+            Refresh => {
+                self.view.state = Option::None;
+                self.view.note = "Reading receiver...".into();
+                self.start(Job::Read);
+            }
+            Backup => {
+                if let Some(s) = state {
+                    self.operation(Job::Save(s.d))
+                }
+                return;
+            }
+            Restore => {
+                if let Some(s) = state {
+                    if let Some(file) = pick(self.h, FileKind::Backup) {
+                        let prompt = format!(
+                            "Replace profile {} with {}?\nA verified backup will be saved first.",
+                            s.d[0] + 1,
+                            file.file_name().unwrap_or_default().to_string_lossy()
+                        );
+                        if msg(self.h, "Restore settings", &prompt, true) {
+                            self.operation(Job::Restore(s.d, file));
+                        }
+                    }
+                }
+                return;
+            }
+            Report => {
+                let text = report(state);
+                if msg(
+                    self.h,
+                    "GlideBind diagnostics",
+                    &format!("{text}\nSave this report locally?"),
+                    true,
+                ) {
+                    if let Some(file) = pick(self.h, FileKind::Report) {
+                        if std::fs::write(file, text).is_err() {
+                            msg(self.h, "GlideBind", "Could not save diagnostics", false);
+                        }
+                    }
+                }
+                return;
+            }
+            Theme(_) | System | Custom => {
+                let ok = match action {
+                    Theme(n) => pref("Theme", n),
+                    System => pref("Accent", u32::MAX),
+                    _ => color(self.h, self.style).is_none_or(|c| pref("Accent", c)),
+                };
+                if !ok {
+                    msg(
+                        self.h,
+                        "GlideBind",
+                        "Could not save appearance settings",
+                        false,
+                    );
+                }
+                self.theme();
+                return;
+            }
+            Page(n) => {
+                self.scroll = 0.;
+                self.view.page = n;
+            }
+            Side(n) => self.view.side = n,
+            Mod(n) => self.view.mods ^= n,
+            Functions(f) => self.view.functions = f,
+            Cancel => {}
+            None => return,
+        }
+        self.view.pending = Option::None;
+        self.layout();
+    }
+    unsafe fn context(&mut self) {
+        self.hide();
+        let id = menu(self.h, &self.rules);
+        let ok = match id {
+            1 => {
+                self.open();
+                return;
+            }
+            2 => toggle_start(),
+            3 => {
+                self.exit();
+                return;
+            }
+            4 => {
+                msg(self.h,"About GlideBind",concat!("GlideBind ",env!("CARGO_PKG_VERSION"),"\nIndependent Windows mouse utility\n\nAGPL-3.0-only. See LICENSE for redistribution terms. No warranty. Protocol research by OpenMouse."),false);
+                return;
+            }
+            11..=13 => {
+                if let Some(file) = pick(self.h, FileKind::App) {
+                    rule(&file.to_string_lossy(), Some(id as u32 - 10))
+                } else {
+                    return;
+                }
+            }
+            100.. => self
+                .rules
+                .keys()
+                .nth((id - 100) as usize)
+                .is_some_and(|key| rule(key, None)),
+            _ => return,
+        };
+        if !ok {
+            msg(self.h, "GlideBind", "Unable to update preferences", false);
+        }
+        self.load_rules();
+    }
+    unsafe fn key(&mut self, k: u16) {
+        match k {
+            VK_ESCAPE => self.hide(),
+            VK_RETURN | VK_SPACE => {
+                if let Some(i) = self.focus {
+                    self.click(i)
+                }
+            }
+            VK_TAB => {
+                let backwards = GetKeyState(VK_SHIFT as i32) < 0;
+                let n = self.layout.items.len();
+                let mut i = self
+                    .focus
+                    .unwrap_or(if backwards { 0 } else { n.saturating_sub(1) });
+                for _ in 0..n {
+                    i = if backwards {
+                        (i + n - 1) % n
+                    } else {
+                        (i + 1) % n
+                    };
+                    let b = &self.layout.items[i];
+                    if b.active() {
+                        self.focus = Some(i);
+                        self.scroll =
+                            (b.y + b.h + 12. - (self.layout.h - self.limit)).clamp(0., self.limit);
+                        self.paint();
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    unsafe fn event(&mut self, m: MSG, restart: u32) {
+        if self.busy && m.message != REPLY {
+            self.reply();
+        }
+        let (id, a, b) = (m.message, m.wParam, m.lParam);
+        if self.exiting && id != REPLY {
+            return;
+        }
+        match id {
+            CALLBACK => match b as u32 {
+                WM_LBUTTONUP => self.open(),
+                WM_RBUTTONUP => self.context(),
+                _ => {}
+            },
+            REPLY => self.reply(),
+            SHOW => self.open(),
+            EXIT => self.exit(),
+            THEME => self.theme(),
+            PAINT => self.paint(),
+            x if x == WM_APP + 19 => self.hide(),
+            BLUR => {
+                if GetForegroundWindow() != self.h {
+                    self.hide()
+                }
+            }
+            FOCUS => {
+                self.retries = 0;
+                self.schedule(700)
+            }
+            WM_TIMER => match a {
+                1 if !self.busy => self.start(Job::Battery),
+                2 => {
+                    KillTimer(self.h, 2);
+                    self.automatic()
+                }
+                3 if self.visible()
+                    && !self.busy
+                    && self.view.page == 0
+                    && self.view.pending.is_none() =>
+                {
+                    self.start(Job::Read)
+                }
+                _ => {}
+            },
+            WM_KEYDOWN => self.key(a as u16),
+            WM_MOUSEWHEEL => {
+                self.scroll =
+                    (self.scroll - ((a >> 16) as i16).signum() as f32 * 60.).clamp(0., self.limit);
+                self.paint();
+            }
+            WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP => {
+                let x = b as i16 as f32 / self.scale;
+                let y = (b >> 16) as i16 as f32 / self.scale + self.scroll;
+                let hit = self.layout.items.iter().position(|it| {
+                    it.active() && x >= it.x && x < it.x + it.w && y >= it.y && y < it.y + it.h
+                });
+                if id == WM_LBUTTONDOWN {
+                    self.pressed = hit;
+                }
+                if id == WM_LBUTTONUP && self.pressed.take() == hit {
+                    if let Some(i) = hit {
+                        self.click(i);
+                        return;
+                    }
+                }
+                if self.hover != hit {
+                    self.hover = hit;
+                    self.paint();
+                }
+                SetCursor(LoadCursorW(
+                    null_mut(),
+                    if hit.is_some() { IDC_HAND } else { IDC_ARROW },
+                ));
+            }
+            _ if id == restart => tray(self.h, self.level, self.style.accent, true, false),
+            _ => {
+                TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+        }
+    }
+}
+fn main() {
+    unsafe {
+        SetProcessDPIAware();
+        let mutex = CreateMutexW(null(), 1, w!("Local\\MHelperA7V2"));
+        if mutex.is_null() {
+            return;
+        }
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            let h = FindWindowW(CLASS, null());
+            if !h.is_null() {
+                PostMessageW(h, SHOW, 0, 0);
+            } else {
+                msg(
+                    null_mut(),
+                    "GlideBind",
+                    "Exit the previous GlideBind tray before starting this version.",
+                    false,
+                );
+            }
+            return;
+        }
+        let instance = GetModuleHandleW(null());
+        let wc = WNDCLASSW {
+            hInstance: instance,
+            lpszClassName: CLASS,
+            lpfnWndProc: Some(proc),
+            hIcon: LoadIconW(instance, 1usize as _),
+            ..zeroed()
+        };
+        if RegisterClassW(&wc) == 0 {
+            return;
+        }
+        let h = CreateWindowExW(
+            WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+            CLASS,
+            w!("GlideBind"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            null_mut(),
+            null_mut(),
+            instance,
+            null(),
+        );
+        if h.is_null() {
+            return;
+        }
+        let restart = RegisterWindowMessageW(w!("TaskbarCreated"));
+        let mut app = App::new(h);
+        if std::env::args_os().any(|s| s == "--tray") {
+            app.start(Job::Battery)
+        } else {
+            app.open()
+        }
+        let mut m = zeroed();
+        while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
+            if m.hwnd == h {
+                app.event(m, restart)
+            } else {
+                TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+        }
+        DestroyWindow(h);
+        CloseHandle(mutex);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn privacy() {
+        assert_eq!(
+            device_id("HID#VID_DEAD&PID_BEEF&MI_01#not-for-reports"),
+            Some("DEAD:BEEF".into())
+        );
+        assert_eq!(device_id("VID_ABQX&PID_4567"), None);
+    }
+    #[test]
+    fn warning_hysteresis() {
+        let mut w = false;
+        let mut flags = vec![];
+        for v in [87, 16, 15, 14, 10, 18, 15, 21, 15] {
+            flags.push(alert(&mut w, Some(v)));
+        }
+        assert_eq!(
+            flags,
+            [false, false, true, false, false, false, false, false, true]
+        );
+    }
+    #[test]
+    fn accent() {
+        use paint::{ink, swap};
+        assert_eq!(swap(0xff00b9ff), 0xffb900);
+        assert_eq!(ink(0xffb900), 0xff000000);
+        assert_eq!(ink(0), 0xffffffff);
+    }
+    #[test]
+    fn screens() {
+        use crate::layout::{Action, Layout, View};
+        let mut v = View {
+            side: 3,
+            ..View::default()
+        };
+        assert!(!Layout::new(&v, 0, false, 0)
+            .items
+            .iter()
+            .any(|i| matches!(i.action, Action::Change(_))));
+        v.state = Some(crate::device::sample());
+        for page in 0..3 {
+            v.page = page;
+            let ui = Layout::new(&v, 0, false, 0);
+            for i in &ui.items {
+                assert!(i.x >= 0. && i.x + i.w <= 386. && i.y + i.h <= ui.h);
+            }
+            assert!(ui
+                .items
+                .iter()
+                .any(|i| matches!(i.action, Action::Change(_))));
+        }
+        v.state.as_mut().unwrap().info[7] = 0;
+        for page in 0..3 {
+            v.page = page;
+            assert!(!Layout::new(&v, 0, false, 0)
+                .items
+                .iter()
+                .any(|i| matches!(i.action, Action::Change(_) | Action::Restore)));
+        }
+    }
+}

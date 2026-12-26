@@ -1,0 +1,32 @@
+name: Rust Windows build
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up stable Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Package matching source and binary
+        shell: pwsh
+        run: |
+          git archive --format=zip -o source.zip HEAD
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory dist
+          Copy-Item target/x86_64-pc-windows-msvc/release/glidebind.exe dist/GlideBind.exe
+          Copy-Item LICENSE,README.md,source.zip dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlideBind-Rust-Windows-x64
+          path: dist/
+          if-no-files-found: error
