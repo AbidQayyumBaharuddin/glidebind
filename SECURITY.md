@@ -1,3 +1,5 @@
 # Security
 
-During the private preview, contact the maintainer through the private channel used to arrange testing. Do not file vulnerabilities in issues or hardware reports. When GitHub private reporting is enabled, use **Security → Report a vulnerability**. Include the affected version, impact and minimal reproduction steps. Avoid attaching personal exports, paths or .gbak files. Beta builds are unsigned. Do not run as administrator. Use a trusted installation folder and avoid running another device manager during writes.
+Please use **Security → Report a vulnerability** for confidential reports. Include the affected version, impact and minimal steps to reproduce. Keep security details out of issues and hardware reports. Omit serial numbers, full device paths, account details, logs, backups and profile exports.
+
+Alpha builds are unsigned. Run GlideBind without administrator privileges. Use a trusted installation folder and avoid running another device manager during writes.
