@@ -361,37 +361,15 @@ pub fn device_id(path: &str) -> Option<String> {
             .all(|x| x.is_ascii_hexdigit()))
     .then(|| format!("{v}:{product}"))
 }
-pub unsafe fn report(state: Option<device::State>) -> String {
+pub unsafe fn report(state: Option<crate::drivers::State>) -> String {
     let mut text = format!("GlideBind {} | Windows x64\r\n", env!("CARGO_PKG_VERSION"));
     if let Some(s) = state {
-        let i = s.info;
-        text+=&format!("MCHOSE A7 V2 Ultra+ | 2.4 GHz\r\nReceiver 3837:100B | Mouse 3837:4021\r\nFirmware {}.{}.{}.{}\r\nWrite policy: {}\r\nDPI stage count: {}\r\nWireless polling index: {}\r\n",i[4],i[5],i[6],i[7],if s.supported(){"supported"}else{"read-only"},s.d[16],s.d[2]>>4);
+        let i = s.firmware;
+        text+=&format!("{} | 2.4 GHz\r\nReceiver {}\r\nFirmware {}.{}.{}.{}\r\nWrite policy: {}\r\nDPI stage count: {}\r\nWireless polling index: {}\r\n",s.model,s.receiver,i[0],i[1],i[2],i[3],if s.supported(){"supported"}else{"read-only"},s.count,s.rate);
     } else {
         text += "No verified A7 V2 Ultra+ connection.\r\n";
     }
-    let mut n = 0;
-    let size = size_of::<RAWINPUTDEVICELIST>() as u32;
-    GetRawInputDeviceList(null_mut(), &mut n, size);
-    let mut ids = std::collections::BTreeSet::new();
-    if n > 0 && n < 4096 {
-        let mut list = vec![zeroed::<RAWINPUTDEVICELIST>(); n as usize];
-        let count = GetRawInputDeviceList(list.as_mut_ptr(), &mut n, size);
-        for d in list.iter().take(count as usize).filter(|d| d.dwType == 0) {
-            let mut buf = [0u16; 1024];
-            let mut len = 1024;
-            if GetRawInputDeviceInfoW(
-                d.hDevice,
-                RIDI_DEVICENAME,
-                buf.as_mut_ptr().cast(),
-                &mut len,
-            ) != u32::MAX
-            {
-                if let Some(id) = device_id(&String::from_utf16_lossy(&buf)) {
-                    ids.insert(id);
-                }
-            }
-        }
-    }
+    let ids = mouse_ids().unwrap_or_default();
     text += "\r\nMouse interfaces (VID:PID only): ";
     text += &ids.into_iter().collect::<Vec<_>>().join(", ");
     text
@@ -530,4 +508,39 @@ pub unsafe fn remove(h: HWND) {
             ..zeroed()
         },
     );
+}
+
+pub fn mouse_ids() -> Option<std::collections::BTreeSet<String>> {
+    unsafe {
+        let mut n = 0;
+        let size = size_of::<RAWINPUTDEVICELIST>() as u32;
+        if GetRawInputDeviceList(null_mut(), &mut n, size) == u32::MAX || n >= 4096 {
+            return None;
+        }
+        let mut ids = std::collections::BTreeSet::new();
+        if n > 0 && n < 4096 {
+            let mut list = vec![zeroed::<RAWINPUTDEVICELIST>(); n as usize];
+            let count = GetRawInputDeviceList(list.as_mut_ptr(), &mut n, size);
+            if count == u32::MAX {
+                return None;
+            }
+            for d in list.iter().take(count as usize).filter(|d| d.dwType == 0) {
+                let mut buf = [0u16; 1024];
+                let mut len = 1024;
+                if GetRawInputDeviceInfoW(
+                    d.hDevice,
+                    RIDI_DEVICENAME,
+                    buf.as_mut_ptr().cast(),
+                    &mut len,
+                ) != u32::MAX
+                {
+                    if let Some(id) = device_id(&String::from_utf16_lossy(&buf)) {
+                        ids.insert(id);
+                    }
+                }
+            }
+        }
+
+        Some(ids)
+    }
 }

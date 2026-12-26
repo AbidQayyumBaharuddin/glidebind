@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use crate::device::{dpi, Edit, State};
+use crate::drivers::{Binding, Edit, State};
 use Edit::*;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -25,6 +25,7 @@ use Action::{Change, Page};
 pub struct View {
     pub state: Option<State>,
     pub note: String,
+    pub devices: Vec<(String, String)>,
     pub page: u8,
     pub pending: Option<(Edit, String)>,
     pub side: u8,
@@ -44,7 +45,7 @@ pub struct Item {
 }
 impl Item {
     pub fn active(&self) -> bool {
-        matches!(self.kind, 0 | 5 | 6 | 10..=15) && self.action != Action::None
+        matches!(self.kind, 0 | 5 | 6 | 9..=16) && self.action != Action::None
     }
 }
 #[derive(Default)]
@@ -68,12 +69,12 @@ fn key(k: u8) -> String {
         _ => "Custom".into(),
     }
 }
-fn label(d: &[u8], b: u8) -> String {
-    let i = 20 + 4 * b as usize;
-    match d[i] & 15 {
-        0 => "Default".into(),
-        2 if d[i + 1] < 8 => prefix(d[i + 1]) + &key(d[i + 2]),
-        _ => "Custom".into(),
+fn label(d: &State, b: u8) -> String {
+    match d.bindings[(b - 3) as usize] {
+        Binding::Default => "Default".into(),
+        Binding::Key(m, k) => prefix(m) + &key(k),
+        Binding::Macro => "Macro".into(),
+        Binding::Custom => "Custom".into(),
     }
 }
 pub const LED: [(u32, &str); 6] = [
@@ -102,43 +103,9 @@ pub fn track_position(v: u16) -> f32 {
 }
 impl Layout {
     fn line(&mut self, left: &str, right: impl ToString) {
-        self.h += 14.;
-        self.text(left, right, 19., 1);
-        let help = match left {
-            "Onboard profile" => "Switch between settings stored on the mouse.",
-            "Sensitivity" => "Higher DPI moves the pointer farther per inch.",
-            "Wireless polling" => "More reports per second can use more power.",
-            "Sensor" => "Sync aligns reports. Snap straightens movement.",
-            "App theme" => "Follow Windows or choose a fixed appearance.",
-            "Accent colour" => "Sets the highlight and battery icon colour.",
-            "Recovery" => "Save or restore this slot, or preview device details.",
-            "Performance mode" => "Performance balances power. eSports favours speed.",
-            "Lift-off distance" => "Height where tracking stops as you lift the mouse.",
-            "Sleep timer" => "Idle time before power saving. Off keeps it awake.",
-            "Debounce" => "Longer delays help filter accidental double-clicks.",
-            "Side buttons" => "Choose Forward or Back to change its shortcut.",
-            "Assign a key" => "Combine modifiers with a letter or function key.",
-            "DPI levels" => "The mouse button cycles through enabled levels.",
-            _ => "",
-        };
-        if !help.is_empty() {
-            self.text(help, "", 17., 7);
-        }
-        if left == "Performance mode" {
-            self.text(
-                "Ultra prioritises tracking and may use more power.",
-                "",
-                17.,
-                7,
-            );
-        }
-        if left == "Current stage" {
-            self.text("Adjust the active level on both axes.", "", 17., 7);
-        }
-        if left == "Sensor" {
-            self.text("Ripple smooths small tracking jitters.", "", 17., 7);
-        }
-        self.h += 6.;
+        self.h += 12.;
+        self.text(left, right, 20., 1);
+        self.h += 4.;
     }
     fn text(&mut self, left: &str, right: impl ToString, h: f32, kind: u8) {
         self.items.push(Item {
@@ -204,13 +171,21 @@ impl Layout {
             .state
             .map(|s| {
                 format!(
-                    "2.4 GHz    {}%{}",
-                    s.info[9],
-                    if s.info[10] == 1 { " +" } else { "" }
+                    "2.4 GHz     {}%{}",
+                    s.battery,
+                    if s.charging { " +" } else { "" }
                 )
             })
             .unwrap_or_else(|| "Offline".into());
-        l.text("A7 V2 Ultra+", "", 29., 2);
+        let title = match v.page {
+            1 => "Advanced",
+            2 => "Side buttons",
+            3 => "DPI levels",
+            4 => "Devices",
+            _ if v.state.is_none() => "GlideBind",
+            _ => v.state.map_or("GlideBind", |s| s.model),
+        };
+        l.text(title, "", 29., 2);
         if v.pending.is_none() {
             let mut icon = |x, name: &str, action| {
                 l.items.push(Item {
@@ -226,11 +201,15 @@ impl Layout {
                 })
             };
             icon(
-                if v.state.is_some() { 258. } else { 296. },
+                if v.state.is_some() || v.page == 4 {
+                    258.
+                } else {
+                    296.
+                },
                 "Refresh",
                 Action::Refresh,
             );
-            if v.state.is_some() {
+            if v.state.is_some() || v.page == 4 {
                 if v.page == 0 {
                     icon(296., "Advanced", Page(1));
                 } else {
@@ -240,28 +219,54 @@ impl Layout {
             icon(334., "Hide to tray", Action::Hide);
         }
         l.h += 6.;
-        l.text(&v.note, status, 17., 3);
+        l.text(&v.note, status, 18., 3);
+        l.h += 11.;
+        l.text("", "", 1., 4);
+        if v.page == 4 {
+            l.line("Compatibility", "Local scan");
+            if v.devices.is_empty() && v.note != "Scanning..." {
+                l.text("No identifiable mouse interfaces", "", 22., 7);
+            }
+            for (name, policy) in &v.devices {
+                l.h += 8.;
+                l.text(name, policy, 44., 8);
+            }
+            l.h += 14.;
+            l.text(
+                "Only mouse hardware IDs are listed. No serials.",
+                "",
+                18.,
+                7,
+            );
+            l.text(
+                "Unknown devices receive no configuration commands.",
+                "",
+                18.,
+                7,
+            );
+            l.h += 10.;
+            l.row(2);
+            l.btn("Scan again", false, Page(4));
+            l.btn("Diagnostics", false, Action::Report);
+            l.h += 16.;
+            return l;
+        }
         if let Some(s) = v.state {
             l.readonly = !s.supported();
-            let d = s.d;
-            let stage = d[2] & 15;
-            let current = dpi(&d, stage);
+            let d = s;
+            let stage = d.stage;
+            let current = d.dpi[stage as usize];
             match v.page {
                 3 => {
-                    l.line("DPI levels", format!("{} enabled", d[16]));
+                    l.line("Stages", format!("{} enabled", d.count));
                     l.row(6);
                     for i in 1..=6 {
-                        l.btn(i, i == d[16], Change(Levels(i)));
+                        l.btn(i, i == d.count, Change(Levels(i)));
                     }
                     l.line("Sensitivity", "200 – 42,000 DPI");
-                    l.text(
-                        "Pick a point on a track or use ± for 50 DPI steps.",
-                        "",
-                        17.,
-                        7,
-                    );
-                    for i in 0..d[16] {
-                        let v = dpi(&d, i);
+
+                    for i in 0..d.count {
+                        let v = d.dpi[i as usize];
                         l.row(1);
                         l.btn(i + 1, i == stage, Change(Stage(i)));
                         l.items.last_mut().unwrap().w = 56.;
@@ -287,17 +292,10 @@ impl Layout {
                             });
                         }
                     }
-                    l.text("Select a numbered dot to activate that level.", "", 17., 7);
-                    l.text(
-                        "Use M HUB for separate X/Y or uninitialised levels.",
-                        "",
-                        17.,
-                        7,
-                    );
                 }
                 2 => {
                     let side = v.side;
-                    l.line("Side buttons", "Select a button");
+                    l.line("Mapping", "");
                     l.row(2);
                     for (i, name) in [(3, "Forward"), (4, "Back")] {
                         l.btn(
@@ -306,8 +304,8 @@ impl Layout {
                             Action::Side(i),
                         )
                     }
-                    l.line("Assign a key", if side == 3 { "Forward" } else { "Back" });
-                    if d[20 + 4 * side as usize] & 15 == 4 {
+                    l.line("Shortcut", if side == 3 { "Forward" } else { "Back" });
+                    if d.bindings[(side - 3) as usize] == Binding::Macro {
                         l.line("Macro protected", "Use M HUB")
                     } else {
                         l.row(3);
@@ -341,7 +339,7 @@ impl Layout {
                 }
                 1 => {
                     l.style(theme, custom, accent);
-                    l.line("Recovery", format!("Active profile {}", d[0] + 1));
+                    l.line("Recovery", format!("Profile {}", d.slot + 1));
                     l.row(3);
                     l.btn("Back up", false, Action::Backup);
                     l.btn("Restore", false, Action::Restore);
@@ -351,7 +349,7 @@ impl Layout {
                     for i in [0, 2, 3] {
                         l.btn(
                             ["Performance", "", "eSports", "Ultra"][i as usize],
-                            d[17] >> 6 == i,
+                            d.mode == i,
                             Change(Mode(i)),
                         )
                     }
@@ -360,7 +358,7 @@ impl Layout {
                     for i in 0..3 {
                         l.btn(
                             ["0.7 mm", "1 mm", "2 mm"][i as usize],
-                            d[17] & 3 == i,
+                            d.lift == i,
                             Change(Lift(i)),
                         )
                     }
@@ -371,10 +369,10 @@ impl Layout {
                     l.btn("+ 50", false, Change(Dpi((current + 50).min(42000))));
                     l.line(
                         "Sleep timer",
-                        if d[19] == 0 {
+                        if d.sleep == 0 {
                             "Off".into()
                         } else {
-                            format!("{} min", d[19])
+                            format!("{} min", d.sleep)
                         },
                     );
                     l.row(5);
@@ -385,62 +383,65 @@ impl Layout {
                             } else {
                                 format!("{i}m")
                             },
-                            d[19] == i,
+                            d.sleep == i,
                             Change(Sleep(i)),
                         )
                     }
-                    l.line("Debounce", format!("{} ms", d[18]));
+                    l.line("Debounce", format!("{} ms", d.debounce));
                     l.row(5);
                     for i in [0, 1, 2, 4, 8] {
-                        l.btn(format!("{i} ms"), d[18] == i, Change(Debounce(i)))
+                        l.btn(format!("{i} ms"), d.debounce == i, Change(Debounce(i)))
                     }
                 }
                 _ => {
-                    l.line("Onboard profile", format!("Profile {}", d[0] + 1));
+                    l.h += 13.;
+                    l.text("Profiles", "", 36., 1);
+                    l.h -= 39.;
                     l.row(3);
                     for i in 0..3 {
-                        l.btn(format!("Profile {}", i + 1), d[0] == i, Change(Slot(i)))
+                        l.btn(i + 1, d.slot == i, Change(Slot(i)));
+                        let b = l.items.last_mut().unwrap();
+                        b.x = 161. + 70. * i as f32;
+                        b.w = 64.;
                     }
                     l.line("Sensitivity", format!("{current} DPI"));
-                    l.row(d[16].min(3));
-                    for i in 0..d[16] {
-                        l.btn(dpi(&d, i), i == stage, Change(Stage(i)))
+                    l.row(d.count.min(3));
+                    for i in 0..d.count {
+                        l.btn(d.dpi[i as usize], i == stage, Change(Stage(i)))
                     }
-                    l.row(1);
-                    l.btn("Edit DPI levels", false, Page(3));
+
                     l.line(
-                        "Wireless polling",
-                        format!(
-                            "{} Hz",
-                            [125, 500, 1000, 2000, 4000, 8000][(d[2] >> 4) as usize]
-                        ),
+                        "Polling rate",
+                        format!("{} Hz", [125, 500, 1000, 2000, 4000, 8000][d.rate as usize]),
                     );
                     l.row(6);
                     for i in 0..6 {
                         l.btn(
                             ["125", "500", "1K", "2K", "4K", "8K"][i as usize],
-                            d[2] >> 4 == i,
+                            d.rate == i,
                             Change(Rate(i)),
                         )
                     }
                     l.line(
                         "Sensor",
-                        ["Performance", "Custom", "eSports", "Ultra"][(d[17] >> 6) as usize],
+                        ["Performance", "Custom", "eSports", "Ultra"][(d.mode) as usize],
                     );
                     l.row(3);
                     for (mask, s) in [(16, "Motion sync"), (8, "Angle snap"), (4, "Ripple")] {
-                        l.btn(s, d[17] & mask != 0, Change(Toggle(mask)))
+                        l.btn(s, d.filters & mask != 0, Change(Toggle(mask)))
                     }
-                    l.row(1);
-                    l.btn(
-                        format!(
-                            "Side buttons      Forward   {}     Back   {}      >",
-                            label(&d, 3),
-                            label(&d, 4)
-                        ),
-                        false,
-                        Page(2),
-                    );
+                    for b in l.items.iter_mut().rev().take(3) {
+                        b.h = 58.;
+                        b.kind = 9;
+                    }
+                    l.h += 34.;
+                    l.text("", "", 1., 4);
+                    l.h += 10.;
+                    l.row(3);
+                    for (name, page) in [("DPI", 3), ("Buttons", 2), ("Devices", 4)] {
+                        l.btn(name, false, Page(page));
+                        l.items.last_mut().unwrap().kind = 16;
+                    }
                 }
             }
             if let Some((_, question)) = &v.pending {
@@ -454,7 +455,8 @@ impl Layout {
             }
         } else {
             l.style(theme, custom, accent);
-            l.row(1);
+            l.row(2);
+            l.btn("Devices", false, Page(4));
             l.btn("Diagnostics", false, Action::Report);
         }
         l.h += 15.;
@@ -477,7 +479,7 @@ pub fn question(e: &Edit, s: &str) -> String {
         Levels(n) => format!("Use {n} levels? Out-of-range stages move to {n}."),
         LevelDpi(i, v) => format!("Set level {} to {v} DPI?", i + 1),
         Dpi(v) => format!("Set {v} DPI?"),
-        Slot(_) => format!("Switch to {s}?"),
+        Slot(_) => format!("Switch to profile {s}?"),
         Rate(_) => format!("Set {s} Hz?"),
         Sleep(_) => format!("Sleep timer: {s}?"),
         _ => format!("Apply {s}?"),
@@ -487,6 +489,45 @@ pub fn question(e: &Edit, s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scanner_has_no_configuration_actions() {
+        for state in [None, Some(crate::device::sample().panel())] {
+            let v = View {
+                state,
+                page: 4,
+                devices: vec![("1234:5678".into(), "Unsupported".into())],
+                ..View::default()
+            };
+            let l = Layout::new(&v, 0, false, 0);
+            assert!(l.items.iter().any(|i| i.right == "Unsupported"));
+            assert!(l.items.iter().filter(|i| i.active()).all(|i| matches!(
+                i.action,
+                Action::Page(0 | 4) | Action::Refresh | Action::Hide | Action::Report
+            )));
+        }
+    }
+    #[test]
+    fn overview_grid_has_no_overlapping_targets() {
+        let mut s = crate::device::sample().panel();
+        for count in 1..=6 {
+            s.count = count;
+            let v = View {
+                state: Some(s),
+                ..View::default()
+            };
+            let l = Layout::new(&v, 0, false, 0);
+            for (i, a) in l.items.iter().enumerate().filter(|(_, a)| a.active()) {
+                for b in l.items.iter().skip(i + 1).filter(|b| b.active()) {
+                    assert!(
+                        a.x + a.w <= b.x
+                            || b.x + b.w <= a.x
+                            || a.y + a.h <= b.y
+                            || b.y + b.h <= a.y
+                    );
+                }
+            }
+        }
+    }
     #[test]
     fn scale_and_levels() {
         for v in (200..=42000).step_by(50) {
@@ -499,7 +540,7 @@ mod tests {
         }
         for page in [0, 3] {
             let view = View {
-                state: Some(s),
+                state: Some(s.panel()),
                 page,
                 ..Default::default()
             };

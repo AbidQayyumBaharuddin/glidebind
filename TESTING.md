@@ -11,3 +11,7 @@ Before a public release, repeat with additional users, independent Windows accou
 On a supported receiver the live trials changed one DPI value, lowered the enabled count and separately enabled six levels. Each trial restored a verified local snapshot and checked all 63 configuration bytes. No personal profile is included.
 
 The synthetic tests exercise each stage, invalid edits, count reduction, track conversion and layout bounds. Physical monitor changes, sleep and power loss are separate manual tests. To exercise reconnect, unplug only while idle, verify offline mode, then reconnect and refresh. Never disconnect during a write.
+
+## 0.5.0-alpha
+
+Tested scanner classification, ambiguous and unknown interfaces, read-only controls, scanner actions and non-overlapping overview targets at all six stage counts. On one A7, readback covered DPI, count, stage, polling, all three sensor filters, mode, lift-off, debounce, sleep, both side buttons and switching to both other slots. All 63 original profile bytes were compared after each trial. A stage check initially failed and a later read timed out. With the mouse awake, both alternate stage checks passed. A missing or stale post-write response now gets one identity check and reread without resending the write.

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #![cfg_attr(not(test), windows_subsystem = "windows")]
-mod device;
+mod drivers;
+use drivers::mchose as device;
 mod layout;
 mod paint;
 mod platform;
-use device::{Data, Edit, Mouse, State};
+use drivers::{Edit, Job, State};
 use layout::{Action, Layout, View};
 use paint::{Frame, Renderer, Style};
 use platform::*;
 use std::{
     collections::BTreeMap,
     mem::zeroed,
-    path::PathBuf,
     ptr::{null, null_mut},
     sync::mpsc::{channel, Receiver, Sender},
 };
@@ -38,45 +38,11 @@ const TRAY_EVENT: u32 = WM_APP + 20;
 const RESTORE_ICON: u32 = WM_APP + 21;
 const CALLBACK: u32 = WM_APP + 1;
 const CLASS: *const u16 = w!("GlideBindRust");
-#[derive(Clone)]
-enum Job {
-    Battery,
-    Read,
-    Edit(Data, Edit),
-    Save(Data),
-    Restore(Data, PathBuf),
-    Auto(u8),
-}
-impl Job {
-    fn write(&self) -> bool {
-        !matches!(self, Self::Battery | Self::Read)
-    }
-}
 struct Reply {
+    devices: Option<Vec<(String, String)>>,
     job: Job,
-    result: device::Result<State>,
+    result: drivers::Result<State>,
     original: Option<u8>,
-}
-fn run_job(job: &Job, original: &mut Option<u8>) -> device::Result<State> {
-    let mut m = Mouse::open(!matches!(job, Job::Battery))?;
-    match job {
-        Job::Battery | Job::Read => {}
-        Job::Save(d) => {
-            if *d != m.state.d {
-                return Err("Refresh first");
-            }
-            m.save(true)?;
-        }
-        Job::Edit(d, e) => m.apply(*d, e)?,
-        Job::Restore(d, file) => m.restore(*d, file)?,
-        Job::Auto(slot) => {
-            *original = Some(m.state.d[0]);
-            if *slot != m.state.d[0] {
-                m.apply(m.state.d, &Edit::Slot(*slot))?;
-            }
-        }
-    }
-    Ok(m.state)
 }
 // The worker owns all configuration traffic. The UI sees owned snapshots only.
 fn worker(hwnd: usize) -> (Sender<Job>, Receiver<Reply>) {
@@ -85,9 +51,11 @@ fn worker(hwnd: usize) -> (Sender<Job>, Receiver<Reply>) {
     std::thread::spawn(move || {
         while let Ok(job) = rx.recv() {
             let mut original = None;
-            let result = run_job(&job, &mut original);
+            let result = drivers::execute(&job, &mut original);
+            let devices = matches!(job, Job::Scan).then(|| drivers::scan(result.as_ref().ok()));
             if back
                 .send(Reply {
+                    devices,
                     job,
                     result,
                     original,
@@ -263,6 +231,7 @@ impl App {
     }
     unsafe fn reply(&mut self) {
         let Ok(Reply {
+            devices,
             job,
             result,
             original,
@@ -273,8 +242,8 @@ impl App {
         self.busy = false;
         self.writing = false;
         if let Ok(s) = result {
-            if self.level != Some(s.info[9]) {
-                self.level = Some(s.info[9]);
+            if self.level != Some(s.battery) {
+                self.level = Some(s.battery);
                 tray(
                     self.h,
                     self.level,
@@ -311,7 +280,17 @@ impl App {
             self.level = None;
             tray(self.h, None, self.style.accent, false, false);
         }
-        if self.visible() && !matches!(job, Job::Battery | Job::Auto(_)) {
+        if let Some(rows) = devices {
+            if self.visible() && self.view.page == 4 {
+                self.view.devices = rows;
+                self.view.state = result.ok();
+                self.view.note = "Scan complete".into();
+                self.layout();
+            }
+        } else if self.visible()
+            && !matches!(job, Job::Battery | Job::Auto(_))
+            && self.view.page != 4
+        {
             let poll = matches!(job, Job::Read) && self.view.state.is_some();
             let skip = poll
                 && (self.view.pending.is_some()
@@ -324,16 +303,13 @@ impl App {
                         let unchanged = matches!(job, Job::Read) && self.view.state == Some(s);
                         self.view.state = Some(s);
                         if !unchanged {
-                            let i = s.info;
+                            let i = s.firmware;
                             self.view.note = match job {
                                 Job::Save(_) => "Backup saved and verified".into(),
                                 Job::Restore(..) => "Restore verified".into(),
                                 Job::Edit(..) => "Change verified".into(),
                                 _ if !s.supported() => "Read-only firmware".into(),
-                                _ => format!(
-                                    "GlideBind   /   Firmware {}.{}.{}.{}",
-                                    i[4], i[5], i[6], i[7]
-                                ),
+                                _ => format!("Firmware {}.{}.{}.{}", i[0], i[1], i[2], i[3]),
                             };
                         }
                         !unchanged
@@ -405,7 +381,7 @@ impl App {
         self.renderer = None;
         self.layout = Layout::default();
         self.view = View::default();
-        if matches!(self.queued, Some(Job::Read)) {
+        if matches!(self.queued, Some(Job::Read | Job::Scan)) {
             self.queued = None
         }
         if !self.rules.is_empty() || self.base.is_some() {
@@ -527,13 +503,20 @@ impl App {
             }
             Apply => {
                 if let (Some(s), Some((edit, _))) = (state, self.view.pending.take()) {
-                    self.operation(Job::Edit(s.d, edit));
+                    self.operation(Job::Edit(s.revision, edit));
                 }
                 return;
             }
             Hide => {
                 self.hide();
                 return;
+            }
+            Refresh | Page(4) if self.view.page == 4 || action == Page(4) => {
+                self.scroll = 0.;
+                self.view.page = 4;
+                self.view.note = "Scanning...".into();
+                self.view.devices.clear();
+                self.start(Job::Scan);
             }
             Refresh => {
                 self.view.state = Option::None;
@@ -542,7 +525,7 @@ impl App {
             }
             Backup => {
                 if let Some(s) = state {
-                    self.operation(Job::Save(s.d))
+                    self.operation(Job::Save(s.revision))
                 }
                 return;
             }
@@ -551,11 +534,11 @@ impl App {
                     if let Some(file) = pick(self.h, FileKind::Backup) {
                         let prompt = format!(
                             "Replace profile {} with {}?\nA verified backup will be saved first.",
-                            s.d[0] + 1,
+                            s.slot + 1,
                             file.file_name().unwrap_or_default().to_string_lossy()
                         );
                         if msg(self.h, "Restore settings", &prompt, true) {
-                            self.operation(Job::Restore(s.d, file));
+                            self.operation(Job::Restore(s.revision, file));
                         }
                     }
                 }
@@ -596,6 +579,11 @@ impl App {
             }
             Page(n) => {
                 self.scroll = 0.;
+                if self.view.page == 4 {
+                    self.view.state = Option::None;
+                    self.view.note = "Reading receiver...".into();
+                    self.start(Job::Read);
+                }
                 self.view.page = n;
             }
             Side(n) => self.view.side = n,
@@ -935,7 +923,7 @@ mod tests {
             .items
             .iter()
             .any(|i| matches!(i.action, Action::Change(_))));
-        v.state = Some(crate::device::sample());
+        v.state = Some(crate::device::sample().panel());
         for page in 0..4 {
             v.page = page;
             let ui = Layout::new(&v, 0, false, 0);
@@ -957,7 +945,7 @@ mod tests {
                 .iter()
                 .any(|i| matches!(i.action, Action::Change(_))));
         }
-        v.state.as_mut().unwrap().info[7] = 0;
+        v.state.as_mut().unwrap().writable = false;
         for page in 0..4 {
             v.page = page;
             assert!(!Layout::new(&v, 0, false, 0)

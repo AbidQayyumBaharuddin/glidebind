@@ -1,3 +1,10 @@
+# 0.5.0-alpha
+
+- Condensed the overview into a profile strip, DPI and polling selectors, sensor tiles and three navigation shortcuts.
+- Moved explanations to hover and keyboard focus. Added a local compatibility scan with explicit read-only and unverified states.
+- Isolated the A7 transport and profile decoder behind a driver registry. No new mouse model is write-enabled.
+- Recheck identity and read back once more after a missing or stale post-write response.
+
 # 0.4.0-alpha.2
 
 - Added a six-level DPI editor, matching LED indicators and brief setting descriptions.

@@ -19,7 +19,11 @@ Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from t
 
 ## Controls
 
+[View the full panel](docs/images/overview.png)
+
 <img src="docs/images/battery.png" width="32" alt="82 percent battery" align="left">
+
+Hover or tab to a setting for a hint in the status line. Use **DPI**, **Buttons** and **Devices** for the three detail views.
 
 **The tray number is the battery percentage.** Left-click to open the panel. Right-click for automatic profiles, startup and Exit. The tray checks every five minutes and warns at 15% or below. Windows may suppress notifications.
 
@@ -31,9 +35,17 @@ Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from t
 | Wireless polling | Select a requested rate. The displayed value does not measure receiver throughput. |
 | Sensor | Toggle motion sync, angle snapping and ripple control. |
 
+### Check compatibility
+
+Open **Devices** to scan locally. The scanner lists identifiable Windows mouse interfaces by vendor and product ID. Only a registered driver can verify a receiver and mouse. Unrecognised devices receive no vendor commands. The A7 V2 Ultra+ remains the only configurable model.
+
+<img src="docs/images/scanner.png" width="390" alt="Local scanner with a supported A7 and an unsupported sample hardware ID">
+
+[Scan results and privacy](docs/guide.md#devices) · [Driver architecture](docs/drivers.md)
+
 ### Edit DPI levels
 
-Choose how many levels the mouse button cycles through. Click a track to preview a value or adjust it by 50 DPI with the minus and plus buttons. The first two thirds of each track cover 200–4,200 DPI for finer control. Click a numbered dot to select that level. Review the change and click **Apply**.
+Select **DPI** in the bottom row. Choose how many levels the mouse button cycles through. Click a track to preview a value or adjust it by 50 DPI with the minus and plus buttons. The first two thirds of each track cover 200–4,200 DPI for finer control. Click a numbered dot to select that level. Review the change and click **Apply**.
 
 <img src="docs/images/dpi.png" width="390" alt="Six numbered DPI levels with LED colours, sensitivity tracks and fine adjustment buttons">
 

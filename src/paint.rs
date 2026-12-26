@@ -68,6 +68,59 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> RectF {
         Height: h,
     }
 }
+fn symbol(name: &str) -> &'static str {
+    match name {
+        "Profiles" => "\u{e8fd}",
+        "Sensitivity" | "Stages" | "Current stage" => "\u{e7c9}",
+        "Polling rate" => "\u{e9d9}",
+        "Sensor" => "\u{e7b3}",
+        "Compatibility" => "\u{e772}",
+        "Recovery" => "\u{e74e}",
+        "App theme" => "\u{e771}",
+        "Accent colour" => "\u{e790}",
+        "Performance mode" => "\u{ec4a}",
+        "Lift-off distance" => "\u{e74a}",
+        "Sleep timer" => "\u{e823}",
+        "Debounce" => "\u{e916}",
+        "Mapping" => "\u{e962}",
+        "Shortcut" => "\u{e765}",
+        _ => "",
+    }
+}
+fn help(action: &Action) -> &'static str {
+    use crate::drivers::Edit::*;
+    match action {
+        Action::Change(e) => match e {
+            Slot(_) => "Switch onboard settings",
+            Rate(_) => "Reports per second",
+            Stage(_) => "Activate this DPI level",
+            Levels(_) => "Levels the DPI button cycles",
+            LevelDpi(..) | Dpi(_) => "Adjust speed on both axes",
+            Mode(0) => "Balance speed and power",
+            Mode(2) => "Prioritise response time",
+            Mode(_) => "Fast tracking, higher power use",
+            Lift(_) => "Height where tracking stops",
+            Sleep(_) => "Idle time before sleeping",
+            Debounce(_) => "Filter accidental double clicks",
+            Button(..) => "Set the selected side button",
+            Toggle(16) => "Sync reports with sensor data",
+            Toggle(8) => "Straighten cursor movement",
+            Toggle(_) => "Smooth small jitters",
+        },
+        Action::Theme(_) => "Choose the panel appearance",
+        Action::System | Action::Custom => "Panel and tray accent",
+        Action::Report => "Preview local diagnostics",
+        Action::Backup => "Save the current profile",
+        Action::Restore => "Recover a saved profile",
+        Action::Page(2) => "Remap Forward and Back",
+        Action::Page(3) => "Edit individual DPI levels",
+        Action::Page(4) => "Check connected mice",
+        Action::Mod(_) => "Add a shortcut modifier",
+        Action::Side(_) => "Choose a button to remap",
+        Action::Functions(_) => "Choose a key group",
+        _ => "",
+    }
+}
 struct Canvas(*mut GpGraphics);
 impl Canvas {
     unsafe fn text(&self, r: RectF, s: &str, color: u32, size: f32, semi: bool, align: i32) {
@@ -245,14 +298,27 @@ impl Renderer {
                     }
                     c.text(rect(end + 6., y, 64., 36.), &item.text, fg, 13., true, 1);
                 }
-                0 | 10..=15 => {
+                8 => {
+                    c.tile(r, if s.light { 0x80ffffff } else { 0x18ffffff }, 0, scale);
+                    c.text(rect(r.X + 10., y, 24., 44.), "\u{e962}", fg, 16., false, 1);
+                    c.text(rect(r.X + 40., y, 185., 44.), &item.text, fg, 13., true, 0);
+                    c.text(
+                        rect(r.X + 218., y, 108., 44.),
+                        &item.right,
+                        dim,
+                        12.,
+                        false,
+                        2,
+                    );
+                }
+                0 | 9..=16 => {
                     let text = if item.selected { ink(s.accent) } else { fg };
                     let fill = if item.selected {
                         s.accent
                     } else if s.light {
                         0xbcffffff
                     } else {
-                        0x364d4d4d
+                        0x16ffffff
                     };
                     let edge = if focus == Some(i) {
                         fg
@@ -269,6 +335,40 @@ impl Renderer {
                         edge,
                         if focus == Some(i) { 2. * scale } else { scale },
                     );
+                    if item.kind == 9 {
+                        let glyph = match item.text.as_str() {
+                            "Motion sync" => "\u{e895}",
+                            "Angle snap" => "\u{e8ab}",
+                            _ => "\u{e9d9}",
+                        };
+                        c.text(rect(r.X, y + 6., r.Width, 23.), glyph, text, 18., false, 1);
+                        c.text(
+                            rect(r.X, y + 29., r.Width, 21.),
+                            &item.text,
+                            text,
+                            12.,
+                            true,
+                            1,
+                        );
+                        continue;
+                    }
+                    if item.kind == 16 {
+                        let glyph = match item.action {
+                            Action::Page(3) => "\u{e70f}",
+                            Action::Page(2) => "\u{e765}",
+                            _ => "\u{e772}",
+                        };
+                        c.text(rect(r.X + 8., y, 24., 36.), glyph, text, 14., false, 1);
+                        c.text(
+                            rect(r.X + 32., y, r.Width - 35., 36.),
+                            &item.text,
+                            text,
+                            12.,
+                            true,
+                            1,
+                        );
+                        continue;
+                    }
                     if let n @ 10..=15 = item.kind {
                         c.dot(
                             r.X + (r.Width - 8. * item.text.len() as f32 - 18.) / 2.,
@@ -290,6 +390,18 @@ impl Renderer {
                     GdipDeletePen(p);
                 }
                 _ => {
+                    if item.kind == 1 && !symbol(&item.text).is_empty() {
+                        c.text(
+                            rect(r.X, y, 16., r.Height),
+                            symbol(&item.text),
+                            fg,
+                            14.,
+                            false,
+                            1,
+                        );
+                        r.X += 24.;
+                        r.Width -= 24.;
+                    }
                     if item.kind == 2 {
                         c.tile(rect(25., y + 1., 18., 24.), 0, fg, 1.5 * scale);
                         let mut p = null_mut();
@@ -304,21 +416,34 @@ impl Renderer {
                     let tip = hover
                         .or(focus)
                         .and_then(|i| layout.items.get(i))
-                        .filter(|it| it.kind == 5 && item.kind == 3);
+                        .filter(|_| {
+                            item.kind == 3
+                                && (item.text.starts_with("Firmware")
+                                    || item.text.ends_with("verified")
+                                    || item.text == "Scan complete")
+                        })
+                        .map(|it| {
+                            if it.kind == 5 {
+                                it.text.as_str()
+                            } else {
+                                help(&it.action)
+                            }
+                        })
+                        .filter(|v| !v.is_empty());
                     let mut label = r;
                     if item.kind == 3 {
-                        label.Width -= 112.;
+                        label.Width -= 120.;
                     }
                     c.text(
                         label,
-                        tip.map_or(&item.text, |it| &it.text),
+                        tip.unwrap_or(&item.text),
                         if matches!(item.kind, 3 | 7) { dim } else { fg },
                         match item.kind {
-                            2 => 21.,
+                            2 => 19.,
                             3 | 7 => 12.,
                             _ => 14.,
                         },
-                        item.kind == 2,
+                        matches!(item.kind, 1 | 2),
                         0,
                     );
                     let hint = hover
@@ -340,7 +465,7 @@ impl Renderer {
                             &item.right
                         },
                         dim,
-                        13.,
+                        12.,
                         false,
                         2,
                     );

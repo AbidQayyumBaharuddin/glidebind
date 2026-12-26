@@ -9,11 +9,8 @@ use std::{
     time::Duration,
 };
 use windows_sys::Win32::{
-    Devices::{DeviceAndDriverInstallation::*, HumanInterfaceDevice::*},
-    Foundation::*,
-    Security::Cryptography::*,
-    Storage::FileSystem::*,
-    System::Threading::*,
+    Devices::HumanInterfaceDevice::*, Foundation::*, Security::Cryptography::*,
+    Storage::FileSystem::*, System::Threading::*,
 };
 pub type Result<T> = std::result::Result<T, &'static str>;
 pub type Data = [u8; 63];
@@ -24,25 +21,43 @@ pub struct State {
     pub d: Data,
 }
 impl State {
+    pub fn panel(&self) -> super::State {
+        use super::{Binding, Driver};
+        let d = &self.d;
+        super::State {
+            model: A7.model(),
+            receiver: A7.receiver(),
+            revision: super::Revision::A7(*d),
+            firmware: self.info[4..8].try_into().unwrap(),
+            battery: self.info[9],
+            charging: self.info[10] == 1,
+            writable: self.supported(),
+            slot: d[0],
+            stage: d[2] & 15,
+            count: d[16],
+            dpi: std::array::from_fn(|i| dpi(d, i as u8)),
+            rate: d[2] >> 4,
+            mode: d[17] >> 6,
+            lift: d[17] & 3,
+            sleep: d[19],
+            debounce: d[18],
+            filters: d[17] & 28,
+            bindings: std::array::from_fn(|i| {
+                let j = 32 + 4 * i;
+                match d[j] & 15 {
+                    0 => Binding::Default,
+                    2 if d[j + 1] < 8 => Binding::Key(d[j + 1], d[j + 2]),
+                    4 => Binding::Macro,
+                    _ => Binding::Custom,
+                }
+            }),
+        }
+    }
     pub fn supported(&self) -> bool {
         self.info[..8] == ID
     }
 }
-#[derive(Clone, Debug, PartialEq)]
-pub enum Edit {
-    Slot(u8),
-    Stage(u8),
-    Rate(u8),
-    Toggle(u8),
-    Sleep(u8),
-    Debounce(u8),
-    Dpi(u16),
-    Levels(u8),
-    LevelDpi(u8, u16),
-    Mode(u8),
-    Lift(u8),
-    Button(u8, u8, u8),
-}
+use super::Edit;
 pub fn dpi(d: &Data, i: u8) -> u16 {
     let j = 4 + i as usize * 2;
     u16::from_le_bytes([d[j], d[j + 1]])
@@ -116,6 +131,42 @@ pub fn edit(mut d: Data, e: &Edit) -> Result<Data> {
     }
     Ok(d)
 }
+use super::Job;
+pub struct A7;
+impl super::Driver for A7 {
+    fn accepts(&self, path: &str) -> bool {
+        path.contains("#vid_3837&pid_100b&mi_02&col02#")
+    }
+    fn receiver(&self) -> &'static str {
+        "3837:100B"
+    }
+    fn model(&self) -> &'static str {
+        "A7 V2 Ultra+"
+    }
+    fn execute(&self, job: &Job, original: &mut Option<u8>) -> Result<super::State> {
+        use super::Revision::A7 as Token;
+        let mut m = Mouse::open(!matches!(job, Job::Battery))?;
+        match job {
+            Job::Battery | Job::Read | Job::Scan => {}
+            Job::Save(Token(d)) => {
+                if *d != m.state.d {
+                    return Err("Refresh first");
+                }
+                m.save(true)?;
+            }
+            Job::Edit(Token(d), e) => m.apply(*d, e)?,
+            Job::Restore(Token(d), file) => m.restore(*d, file)?,
+            Job::Auto(slot) => {
+                *original = Some(m.state.d[0]);
+                if *slot != m.state.d[0] {
+                    m.apply(m.state.d, &Edit::Slot(*slot))?;
+                }
+            }
+        }
+        Ok(m.state.panel())
+    }
+}
+
 struct Owned(HANDLE);
 impl Drop for Owned {
     fn drop(&mut self) {
@@ -154,20 +205,9 @@ impl Mouse {
                 return Err("Receiver busy");
             }
             let bus = Bus(lock);
-            let mut id = std::mem::zeroed();
-            HidD_GetHidGuid(&mut id);
-            let mut n = 0;
-            if CM_Get_Device_Interface_List_SizeW(&mut n, &id, null(), 0) != 0 || n == 0 {
-                return Err("Cannot list receivers");
-            }
-            let mut paths = vec![0; n as usize];
-            if CM_Get_Device_Interface_ListW(&id, null(), paths.as_mut_ptr(), n, 0) != 0 {
-                return Err("Cannot list receivers");
-            }
-            let mut candidates = paths
-                .split(|x| *x == 0)
-                .map(|p| String::from_utf16_lossy(p).to_ascii_lowercase())
-                .filter(|p| p.contains("#vid_3837&pid_100b&mi_02&col02#"));
+            let mut candidates = super::interfaces()?
+                .into_iter()
+                .filter(|path| super::Driver::accepts(&A7, path));
             let path = candidates.next().ok_or("Receiver unavailable")?;
             if candidates.next().is_some() {
                 return Err("Connect one receiver only");
@@ -287,7 +327,18 @@ impl Mouse {
                 750
             },
         ));
-        self.state.d = self.read(103)?;
+        // Some receivers briefly return the previous profile after a write.
+        // Recheck identity and read once more. Never repeat the write.
+        let first = self.read(103);
+        self.state.d = if first.is_err() || first == Ok(before) {
+            sleep(Duration::from_millis(450));
+            if self.read(6)?[..8] != ID {
+                return Err("Device changed. Refresh first.");
+            }
+            self.read(103)?
+        } else {
+            first?
+        };
         if self.state.d[0] != d[0] || (!matches!(e, Some(Edit::Slot(_))) && self.state.d != d) {
             return Err("Unconfirmed. Refresh before retrying.");
         }

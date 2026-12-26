@@ -31,9 +31,23 @@ The title bar has Refresh, Advanced and Hide to tray (×). In Advanced, the back
 - An optional application rule selects one of three onboard profiles when an executable gains focus. The previous profile is restored when leaving mapped apps if the receiver responds. Verify the active profile after interrupted switches.
 - The tray polls the battery every five minutes. A warning at 15% or below rearms above 20%. Windows may suppress alerts. The overview refreshes at 1.5-second intervals.
 
+## Devices
+
+Open **Devices** from the overview or offline panel. **Scan again** refreshes the snapshot. Scanning runs locally on demand. No scan data is uploaded. Identical VID/PID pairs appear once and some virtual or Bluetooth interfaces may lack a usable ID.
+
+| Result | Meaning |
+| --- | --- |
+| Supported | The driver verified a known mouse, receiver interface, firmware and readable profile. |
+| Read only | The model responded but firmware is outside the write allowlist. |
+| Unverified | A known receiver ID was found without a verified mouse. Wake it, check for duplicate receivers and scan again. |
+| Unsupported | No driver recognises this mouse ID. |
+| Scan failed | Windows could not return the device list. Retry after plugging devices in. |
+
+A scan does not modify profiles. Diagnostics are a separate preview. Review identifiers before sharing anything.
+
 ## DPI editor
 
-Open **Edit DPI levels**. The count controls how many values the physical DPI button cycles through. Reducing the count can move the active stage to the last enabled level. Increasing it reuses stored values. Configure uninitialised levels in M HUB first.
+Open **DPI**. The count controls how many values the physical DPI button cycles through. Reducing the count can move the active stage to the last enabled level. Increasing it reuses stored values. Configure uninitialised levels in M HUB first.
 
 Click a track to preview a change between 200 and 42,000 DPI. Use + and − for exact 50 DPI steps. Selecting a stage and changing its value are separate operations. The editor changes both axes together. Use M HUB for independent X/Y or factory defaults.
 
