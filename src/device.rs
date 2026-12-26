@@ -37,6 +37,8 @@ pub enum Edit {
     Sleep(u8),
     Debounce(u8),
     Dpi(u16),
+    Levels(u8),
+    LevelDpi(u8, u16),
     Mode(u8),
     Lift(u8),
     Button(u8, u8, u8),
@@ -70,6 +72,30 @@ pub fn edit(mut d: Data, e: &Edit) -> Result<Data> {
         Debounce(v @ 0..=8) => d[18] = v,
         Mode(i @ (0 | 2 | 3)) => d[17] = d[17] & 63 | i << 6,
         Lift(i @ 0..=2) => d[17] = d[17] & 252 | i,
+        Levels(count @ 1..=6) => {
+            for i in d[16]..count {
+                let j = 2 * i as usize;
+                if !(200..=42000).contains(&dpi(&d, i)) || d[4 + j..6 + j] != d[51 + j..53 + j] {
+                    return Err("Configure missing levels in M HUB first");
+                }
+            }
+            d[16] = count;
+            if d[1] & 15 >= count || d[2] & 15 >= count || d[3] >= count {
+                let i = count - 1;
+                d[1] = d[1] & 240 | i;
+                d[2] = d[2] & 240 | i;
+                d[3] = i;
+            }
+        }
+        LevelDpi(i, v) if i < d[16] && (200..=42000).contains(&v) && v % 50 == 0 => {
+            let n = i as usize * 2;
+            if d[4 + n..6 + n] != d[51 + n..53 + n] {
+                return Err("Separate axes unsupported");
+            }
+            for j in [4 + n, 51 + n] {
+                d[j..j + 2].copy_from_slice(&v.to_le_bytes());
+            }
+        }
         Dpi(v) if (100..=42000).contains(&v) && v % 50 == 0 => {
             let n = (d[2] & 15) as usize * 2;
             if d[4 + n..6 + n] != d[51 + n..53 + n] {
@@ -399,6 +425,26 @@ pub(crate) fn sample() -> State {
 mod tests {
     use super::*;
     use Edit::*;
+    #[test]
+    fn six_levels() {
+        let mut d = sample().d;
+        assert!(edit(d, &Levels(6)).is_err());
+        for n in [10, 12, 14, 57, 59, 61] {
+            d[n..n + 2].copy_from_slice(&3200u16.to_le_bytes());
+        }
+        let six = edit(d, &Levels(6)).unwrap();
+        for i in 0..6 {
+            let changed = edit(six, &LevelDpi(i, 42000)).unwrap();
+            assert_eq!(dpi(&changed, i), 42000);
+            assert_eq!(changed[2], six[2]);
+            let selected = edit(changed, &Stage(i)).unwrap();
+            for count in 1..=6 {
+                assert!(valid(&edit(selected, &Levels(count)).unwrap()));
+            }
+        }
+        assert!(edit(six, &LevelDpi(6, 800)).is_err());
+        assert!(edit(six, &LevelDpi(2, 225)).is_err());
+    }
     #[test]
     fn validate() {
         let d = sample().d;

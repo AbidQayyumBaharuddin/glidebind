@@ -314,7 +314,9 @@ impl App {
         if self.visible() && !matches!(job, Job::Battery | Job::Auto(_)) {
             let poll = matches!(job, Job::Read) && self.view.state.is_some();
             let skip = poll
-                && (self.view.pending.is_some() || self.view.page != 0 || self.queued.is_some());
+                && (self.view.pending.is_some()
+                    || !matches!(self.view.page, 0 | 3)
+                    || self.queued.is_some());
             if !skip {
                 let changed = match result {
                     Ok(s) => {
@@ -492,14 +494,27 @@ impl App {
         self.start(job);
         self.layout();
     }
-    unsafe fn click(&mut self, i: usize) {
+    unsafe fn click(&mut self, i: usize, x: Option<f32>) {
         if self.writing || self.queued.as_ref().is_some_and(Job::write) {
             return;
         }
         let Some(item) = self.layout.items.get(i) else {
             return;
         };
-        let action = item.action.clone();
+        let mut action = item.action.clone();
+        if self.view.pending.is_some() && !matches!(action, Action::Apply | Action::Cancel) {
+            return;
+        }
+        if item.kind == 6 {
+            if let (Some(x), Action::Change(Edit::LevelDpi(_, v))) = (x, &mut action) {
+                if x > item.x + 146. {
+                    return;
+                }
+                *v = layout::track_value((x - item.x - 10.) / 130.);
+            } else {
+                return;
+            }
+        }
         let label = item.text.clone();
         let state = self.view.state;
         use Action::*;
@@ -633,7 +648,7 @@ impl App {
             VK_ESCAPE => self.hide(),
             VK_RETURN | VK_SPACE => {
                 if let Some(i) = self.focus {
-                    self.click(i)
+                    self.click(i, None)
                 }
             }
             VK_TAB => {
@@ -649,7 +664,11 @@ impl App {
                         (i + 1) % n
                     };
                     let b = &self.layout.items[i];
-                    if b.active() {
+                    if b.active()
+                        && b.kind != 6
+                        && (self.view.pending.is_none()
+                            || matches!(b.action, Action::Apply | Action::Cancel))
+                    {
                         self.focus = Some(i);
                         self.scroll =
                             (b.y + b.h + 12. - (self.layout.h - self.limit)).clamp(0., self.limit);
@@ -707,7 +726,7 @@ impl App {
                 }
                 3 if self.visible()
                     && !self.busy
-                    && self.view.page == 0
+                    && matches!(self.view.page, 0 | 3)
                     && self.view.pending.is_none() =>
                 {
                     self.start(Job::Read)
@@ -731,7 +750,7 @@ impl App {
                 }
                 if id == WM_LBUTTONUP && self.pressed.take() == hit {
                     if let Some(i) = hit {
-                        self.click(i);
+                        self.click(i, Some(x));
                         return;
                     }
                 }
@@ -917,7 +936,7 @@ mod tests {
             .iter()
             .any(|i| matches!(i.action, Action::Change(_))));
         v.state = Some(crate::device::sample());
-        for page in 0..3 {
+        for page in 0..4 {
             v.page = page;
             let ui = Layout::new(&v, 0, false, 0);
             for action in [
@@ -939,7 +958,7 @@ mod tests {
                 .any(|i| matches!(i.action, Action::Change(_))));
         }
         v.state.as_mut().unwrap().info[7] = 0;
-        for page in 0..3 {
+        for page in 0..4 {
             v.page = page;
             assert!(!Layout::new(&v, 0, false, 0)
                 .items

@@ -44,7 +44,7 @@ pub struct Item {
 }
 impl Item {
     pub fn active(&self) -> bool {
-        matches!(self.kind, 0 | 5) && self.action != Action::None
+        matches!(self.kind, 0 | 5 | 6 | 10..=15) && self.action != Action::None
     }
 }
 #[derive(Default)]
@@ -76,10 +76,68 @@ fn label(d: &[u8], b: u8) -> String {
         _ => "Custom".into(),
     }
 }
+pub const LED: [(u32, &str); 6] = [
+    (0xffed493c, "Red"),
+    (0xff2169ec, "Blue"),
+    (0xff21b532, "Green"),
+    (0xffffff00, "Yellow"),
+    (0xff45f6fc, "Cyan"),
+    (0xffaa21fc, "Purple"),
+];
+pub fn track_value(t: f32) -> u16 {
+    let t = t.clamp(0., 1.);
+    let v = if t <= 0.67 {
+        200. + 4000. * t / 0.67
+    } else {
+        4200. + 37800. * (t - 0.67) / 0.33
+    };
+    (v / 50.).round() as u16 * 50
+}
+pub fn track_position(v: u16) -> f32 {
+    if v <= 4200 {
+        0.67 * v.saturating_sub(200) as f32 / 4000.
+    } else {
+        0.67 + 0.33 * (v - 4200) as f32 / 37800.
+    }
+}
 impl Layout {
     fn line(&mut self, left: &str, right: impl ToString) {
         self.h += 14.;
         self.text(left, right, 19., 1);
+        let help = match left {
+            "Onboard profile" => "Switch between settings stored on the mouse.",
+            "Sensitivity" => "Higher DPI moves the pointer farther per inch.",
+            "Wireless polling" => "More reports per second can use more power.",
+            "Sensor" => "Sync aligns reports. Snap straightens movement.",
+            "App theme" => "Follow Windows or choose a fixed appearance.",
+            "Accent colour" => "Sets the highlight and battery icon colour.",
+            "Recovery" => "Save or restore this slot, or preview device details.",
+            "Performance mode" => "Performance balances power. eSports favours speed.",
+            "Lift-off distance" => "Height where tracking stops as you lift the mouse.",
+            "Sleep timer" => "Idle time before power saving. Off keeps it awake.",
+            "Debounce" => "Longer delays help filter accidental double-clicks.",
+            "Side buttons" => "Choose Forward or Back to change its shortcut.",
+            "Assign a key" => "Combine modifiers with a letter or function key.",
+            "DPI levels" => "The mouse button cycles through enabled levels.",
+            _ => "",
+        };
+        if !help.is_empty() {
+            self.text(help, "", 17., 7);
+        }
+        if left == "Performance mode" {
+            self.text(
+                "Ultra prioritises tracking and may use more power.",
+                "",
+                17.,
+                7,
+            );
+        }
+        if left == "Current stage" {
+            self.text("Adjust the active level on both axes.", "", 17., 7);
+        }
+        if left == "Sensor" {
+            self.text("Ripple smooths small tracking jitters.", "", 17., 7);
+        }
         self.h += 6.;
     }
     fn text(&mut self, left: &str, right: impl ToString, h: f32, kind: u8) {
@@ -101,6 +159,11 @@ impl Layout {
         self.col = 0;
     }
     fn btn(&mut self, s: impl ToString, on: bool, mut action: Action) {
+        let stage = if let Change(Stage(n)) = action {
+            Some(n)
+        } else {
+            None
+        };
         if self.readonly && matches!(action, Change(_) | Action::Restore | Action::Apply) {
             action = Action::None
         }
@@ -117,7 +180,7 @@ impl Layout {
             right: String::new(),
             action,
             selected: on,
-            kind: 0,
+            kind: stage.map_or(0, |n| 10 + n),
         });
         self.col = (self.col + 1) % self.n;
     }
@@ -184,6 +247,54 @@ impl Layout {
             let stage = d[2] & 15;
             let current = dpi(&d, stage);
             match v.page {
+                3 => {
+                    l.line("DPI levels", format!("{} enabled", d[16]));
+                    l.row(6);
+                    for i in 1..=6 {
+                        l.btn(i, i == d[16], Change(Levels(i)));
+                    }
+                    l.line("Sensitivity", "200 – 42,000 DPI");
+                    l.text(
+                        "Pick a point on a track or use ± for 50 DPI steps.",
+                        "",
+                        17.,
+                        7,
+                    );
+                    for i in 0..d[16] {
+                        let v = dpi(&d, i);
+                        l.row(1);
+                        l.btn(i + 1, i == stage, Change(Stage(i)));
+                        l.items.last_mut().unwrap().w = 56.;
+                        for (x, w, name, value) in [
+                            (83., 32., "−".into(), v.saturating_sub(50).max(200)),
+                            (119., 210., v.to_string(), v),
+                            (333., 32., "+".into(), (v + 50).min(42000)),
+                        ] {
+                            l.items.push(Item {
+                                x,
+                                y: l.h - 39.,
+                                w,
+                                h: 36.,
+                                text: name,
+                                right: String::new(),
+                                selected: false,
+                                action: if l.readonly {
+                                    Action::None
+                                } else {
+                                    Change(LevelDpi(i, value))
+                                },
+                                kind: if w > 100. { 6 } else { 0 },
+                            });
+                        }
+                    }
+                    l.text("Select a numbered dot to activate that level.", "", 17., 7);
+                    l.text(
+                        "Use M HUB for separate X/Y or uninitialised levels.",
+                        "",
+                        17.,
+                        7,
+                    );
+                }
                 2 => {
                     let side = v.side;
                     l.line("Side buttons", "Select a button");
@@ -255,7 +366,7 @@ impl Layout {
                     }
                     l.line("Current stage", "50 DPI steps");
                     l.row(3);
-                    l.btn("- 50", false, Change(Dpi((current - 50).max(100))));
+                    l.btn("- 50", false, Change(Dpi((current - 50).max(200))));
                     l.btn(format!("{current} DPI"), true, Action::None);
                     l.btn("+ 50", false, Change(Dpi((current + 50).min(42000))));
                     l.line(
@@ -295,6 +406,8 @@ impl Layout {
                     for i in 0..d[16] {
                         l.btn(dpi(&d, i), i == stage, Change(Stage(i)))
                     }
+                    l.row(1);
+                    l.btn("Edit DPI levels", false, Page(3));
                     l.line(
                         "Wireless polling",
                         format!(
@@ -360,11 +473,50 @@ pub fn question(e: &Edit, s: &str) -> String {
             }
         ),
         Toggle(_) => format!("Toggle {s}?"),
-        Stage(_) => format!("Select {s} DPI?"),
+        Stage(i) => format!("Activate level {} ({})?", i + 1, LED[*i as usize].1),
+        Levels(n) => format!("Use {n} levels? Out-of-range stages move to {n}."),
+        LevelDpi(i, v) => format!("Set level {} to {v} DPI?", i + 1),
         Dpi(v) => format!("Set {v} DPI?"),
         Slot(_) => format!("Switch to {s}?"),
         Rate(_) => format!("Set {s} Hz?"),
         Sleep(_) => format!("Sleep timer: {s}?"),
         _ => format!("Apply {s}?"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn scale_and_levels() {
+        for v in (200..=42000).step_by(50) {
+            assert_eq!(track_value(track_position(v)), v);
+        }
+        let mut s = crate::device::sample();
+        s.d[16] = 6;
+        for n in [10, 12, 14, 57, 59, 61] {
+            s.d[n..n + 2].copy_from_slice(&42000u16.to_le_bytes());
+        }
+        for page in [0, 3] {
+            let view = View {
+                state: Some(s),
+                page,
+                ..Default::default()
+            };
+            let l = Layout::new(&view, 0, false, 0);
+            for n in 0..6 {
+                assert!(l
+                    .items
+                    .iter()
+                    .any(|i| i.kind == 10 + n && i.action == Change(Stage(n))));
+            }
+            for scale in [1., 1.25, 1.5, 1.75, 2., 2.5, 3.] {
+                for i in &l.items {
+                    assert!(
+                        (i.x + i.w) * scale <= 386. * scale && (i.y + i.h) * scale <= l.h * scale
+                    );
+                }
+            }
+        }
     }
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::{
-    device::Edit,
+    layout::{track_position, LED},
     layout::{Action, Layout},
     wide,
 };
@@ -220,7 +220,32 @@ impl Renderer {
                     };
                     c.text(r, glyph, fg, 14., false, 1);
                 }
-                0 => {
+                6 => {
+                    let v = item.text.parse::<u16>().unwrap_or_default();
+                    let start = r.X + 10.;
+                    let end = start + 130.;
+                    let thumb = start + 130. * track_position(v);
+                    let mut p = null_mut();
+                    GdipCreatePen1(0x66888888, 3., UnitPixel, &mut p);
+                    GdipDrawLine(g, p, start, y + 18., end, y + 18.);
+                    GdipDeletePen(p);
+                    for step in [200, 1200, 2200, 3200, 4200, 10000, 20000, 30000, 42000] {
+                        c.dot(
+                            start + 130. * track_position(step) - 1.5,
+                            y + 16.5,
+                            3.,
+                            3.,
+                            dim,
+                            0,
+                        );
+                    }
+                    c.dot(thumb - 6., y + 12., 12., 12., s.accent, fg);
+                    if focus == Some(i) || hover == Some(i) {
+                        c.tile(r, 0, fg, scale);
+                    }
+                    c.text(rect(end + 6., y, 64., 36.), &item.text, fg, 13., true, 1);
+                }
+                0 | 10..=15 => {
                     let text = if item.selected { ink(s.accent) } else { fg };
                     let fill = if item.selected {
                         s.accent
@@ -244,13 +269,13 @@ impl Renderer {
                         edge,
                         if focus == Some(i) { 2. * scale } else { scale },
                     );
-                    if let Action::Change(Edit::Stage(n @ 0..=2)) = item.action {
+                    if let n @ 10..=15 = item.kind {
                         c.dot(
                             r.X + (r.Width - 8. * item.text.len() as f32 - 18.) / 2.,
                             y + 13.,
                             10.,
                             10.,
-                            [0xfff04a3d, 0xff2975f4, 0xff1caf38][n as usize],
+                            LED[(n - 10) as usize].0,
                             text,
                         );
                         r.X += 17.;
@@ -287,32 +312,30 @@ impl Renderer {
                     c.text(
                         label,
                         tip.map_or(&item.text, |it| &it.text),
-                        if item.kind == 3 { dim } else { fg },
+                        if matches!(item.kind, 3 | 7) { dim } else { fg },
                         match item.kind {
                             2 => 21.,
-                            3 => 12.,
+                            3 | 7 => 12.,
                             _ => 14.,
                         },
                         item.kind == 2,
                         0,
                     );
-                    let hint =
-                        hover
-                            .and_then(|i| layout.items.get(i))
-                            .and_then(|it| match it.action {
-                                Action::Change(Edit::Stage(n @ 0..=2)) => Some(
-                                    [
-                                        "Red LED  /  Stage 1",
-                                        "Blue LED  /  Stage 2",
-                                        "Green LED  /  Stage 3",
-                                    ][n as usize],
-                                ),
-                                _ => None,
-                            });
+                    let hint = hover
+                        .or(focus)
+                        .and_then(|i| layout.items.get(i))
+                        .filter(|it| (10..=15).contains(&it.kind))
+                        .map(|it| {
+                            format!(
+                                "{} LED  /  Stage {}",
+                                LED[(it.kind - 10) as usize].1,
+                                it.kind - 9
+                            )
+                        });
                     c.text(
                         r,
                         if item.text == "Sensitivity" {
-                            hint.unwrap_or(&item.right)
+                            hint.as_deref().unwrap_or(&item.right)
                         } else {
                             &item.right
                         },

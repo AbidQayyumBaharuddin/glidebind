@@ -27,9 +27,15 @@ Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from t
 | --- | --- |
 | Title bar | Refresh the receiver, open Advanced with the gear or hide with ×. Hover or tab to see each label. |
 | Onboard profile | Switch between three slots. Assign a profile to an app from the tray menu. GlideBind tries to restore the previous slot when you leave that app. |
-| Sensitivity | Match the mouse LED to stage 1 (red), 2 (blue) or 3 (green). Selecting a stage changes both wired and wireless stage fields. |
+| Sensitivity | Match the LED to red, blue, green, yellow, cyan or purple in level order. Selecting a stage changes both wired and wireless stage fields. |
 | Wireless polling | Select a requested rate. The displayed value does not measure receiver throughput. |
 | Sensor | Toggle motion sync, angle snapping and ripple control. |
+
+### Edit DPI levels
+
+Choose how many levels the mouse button cycles through. Click a track to preview a value or adjust it by 50 DPI with the minus and plus buttons. The first two thirds of each track cover 200–4,200 DPI for finer control. Click a numbered dot to select that level. Review the change and click **Apply**.
+
+<img src="docs/images/dpi.png" width="390" alt="Six numbered DPI levels with LED colours, sensitivity tracks and fine adjustment buttons">
 
 ### Inside the panel
 

@@ -26,8 +26,32 @@ jobs:
           Copy-Item target/x86_64-pc-windows-msvc/release/glidebind.exe dist/GlideBind.exe
           Copy-Item LICENSE,README.md,source.zip,SECURITY.md,CONTRIBUTING.md,TESTING.md,CHANGELOG.md dist/
           Copy-Item docs dist/ -Recurse
+          $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
+          if (!$version) { throw 'Missing version' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag and Cargo version differ' }
+          New-Item -ItemType Directory packages
+          $zip = "GlideBind-v$version-win-x64.zip"
+          Compress-Archive -Path dist/* -DestinationPath "packages/$zip"
+          $hash = (Get-FileHash "packages/$zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zip" | Set-Content "packages/SHA256SUMS" -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: GlideBind-Rust-Windows-x64
-          path: dist/
+          path: packages/
           if-no-files-found: error
+  release:
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GlideBind-Rust-Windows-x64
+      - name: Verify and stage a draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "GlideBind $GITHUB_REF_NAME" --notes "Unsigned Windows x64 preview. Only the A7 V2 Ultra+ with the documented receiver and firmware has been tested. Export profiles before use. Matching source and licence included." *.zip SHA256SUMS
