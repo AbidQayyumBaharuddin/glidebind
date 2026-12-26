@@ -1,3 +1,10 @@
+# 0.8.0-alpha
+
+- Apply mouse settings immediately on selection. GlideBind still checks the device revision and verifies the result.
+- Added experimental read-only battery queries for selected Pulsar, Endgame Gear, ZOWIE, Finalmouse and HyperX devices. See [connection-specific limits](docs/compatibility.md) for DPI and polling-rate availability.
+- Added four direct USB IDs for OP1w and XM2w 4K mice. The catalogue now contains 124 IDs.
+- Mark voltage-derived charge estimates in Devices. Scheduled battery refresh skips separate profile queries for these families.
+
 # 0.7.0-alpha
 
 - Select the tray battery under Devices. A percentage from a unique receiver or cable ID is required for external sources. Only the verified A7 can change profiles or settings.

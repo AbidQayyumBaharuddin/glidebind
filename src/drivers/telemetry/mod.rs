@@ -3,6 +3,7 @@
 mod fps;
 mod logitech;
 mod razer;
+mod readers;
 use super::{catalog, interfaces, platform};
 use std::{
     mem::{size_of, zeroed},
@@ -63,7 +64,8 @@ pub(super) fn receiver(id: &str) -> bool {
     )
 }
 fn eligible(id: &str) -> bool {
-    fps::protocol(id).is_some()
+    readers::device(id).is_some()
+        || fps::protocol(id).is_some()
         || receiver(id)
         || catalog::RAZER
             .iter()
@@ -78,7 +80,7 @@ impl Drop for Handle {
         }
     }
 }
-unsafe fn open(path: &str, id: &str, access: u32) -> Option<(Handle, HIDP_CAPS)> {
+unsafe fn open(path: &str, id: &str, access: u32, reply: bool) -> Option<(Handle, HIDP_CAPS)> {
     let logi = !id.starts_with("1532:");
     let h = CreateFileW(
         crate::wide(path).as_ptr(),
@@ -108,6 +110,9 @@ unsafe fn open(path: &str, id: &str, access: u32) -> Option<(Handle, HIDP_CAPS)>
     HidD_FreePreparsedData(data);
     if status != HIDP_STATUS_SUCCESS {
         return None;
+    }
+    if let Some(kind) = readers::device(id) {
+        return kind.accepts(&caps, reply).then_some((file, caps));
     }
     if let Some(proto) = fps::protocol(id) {
         return proto.accepts(path, &caps).then_some((file, caps));
@@ -154,12 +159,15 @@ unsafe fn transfer(h: HANDLE, p: &mut [u8], write: bool, timeout: u32) -> Option
     }
     (n as usize == p.len()).then_some(())
 }
-fn query(paths: &[String], id: &str) -> Option<Readings> {
+fn query(paths: &[String], id: &str, battery_only: bool) -> Option<Readings> {
     if !eligible(id) {
         return None;
     }
+    if let Some(kind) = readers::device(id) {
+        return readers::query(paths, id, kind, battery_only);
+    }
     let mut candidates = paths.iter().filter(|p| {
-        platform::device_id(p).as_deref() == Some(id) && unsafe { open(p, id, 0) }.is_some()
+        platform::device_id(p).as_deref() == Some(id) && unsafe { open(p, id, 0, false) }.is_some()
     });
     let path = candidates.next()?;
     if candidates.next().is_some() {
@@ -172,7 +180,7 @@ fn query(paths: &[String], id: &str) -> Option<Readings> {
         } else {
             GENERIC_READ | GENERIC_WRITE
         };
-        let (handle, caps) = open(path, id, access)?;
+        let (handle, caps) = open(path, id, access, false)?;
         if let Some(proto) = proto {
             return proto.read(handle.0, &caps);
         }
@@ -214,6 +222,9 @@ fn query(paths: &[String], id: &str) -> Option<Readings> {
 }
 static BUSY: AtomicBool = AtomicBool::new(false);
 pub(super) fn populate(ids: &catalog::Inventory, rows: &mut [catalog::Row]) {
+    collect(ids, rows, false)
+}
+fn collect(ids: &catalog::Inventory, rows: &mut [catalog::Row], battery_only: bool) {
     let mut targets: Vec<_> = ids.keys().filter(|id| eligible(id)).cloned().collect();
     targets.sort_by_key(|id| fps::protocol(id) == Some(fps::Protocol::Beken));
     if targets.is_empty() {
@@ -232,7 +243,7 @@ pub(super) fn populate(ids: &catalog::Inventory, rows: &mut [catalog::Row]) {
         .spawn(move || {
             if let Ok(paths) = interfaces() {
                 for id in targets {
-                    let value = query(&paths, &id);
+                    let value = query(&paths, &id, battery_only);
                     if tx.send((id, value)).is_err() {
                         break;
                     }
@@ -254,7 +265,7 @@ pub(super) fn populate(ids: &catalog::Inventory, rows: &mut [catalog::Row]) {
             let percent = value
                 .battery
                 .as_deref()
-                .and_then(|s| s.strip_suffix('%'))
+                .and_then(|s| s.trim_start_matches('~').strip_suffix('%'))
                 .and_then(|s| s.parse::<u8>().ok())
                 .filter(|v| *v <= 100);
             let parts = value.parts();
@@ -293,8 +304,8 @@ fn fps_getters_are_separately_allowlisted() {
         "3554:FFFF",
         "1D57:FA61",
         "373B:FFFF",
-        "361D:0100",
-        "3367:1970",
+        "361D:FFFF",
+        "3367:FFFF",
     ] {
         assert!(!eligible(id))
     }
@@ -310,7 +321,7 @@ pub(super) fn selected(key: u32) -> Option<u8> {
     ids.retain(|id, _| source(id) == key && eligible(id));
     let (id, caps) = ids.first_key_value()?;
     let mut rows = [catalog::passive(id, *caps)];
-    populate(&ids, &mut rows);
+    collect(&ids, &mut rows, true);
     rows[0].percent
 }
 
@@ -326,6 +337,6 @@ fn sources_are_unique_and_reader_ids_are_bounded() {
             count += 1;
         }
     }
-    assert_eq!(count, 45);
+    assert_eq!(count, 69);
     assert_eq!(source("1038:1838"), 0x10381838);
 }

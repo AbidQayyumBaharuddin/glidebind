@@ -322,10 +322,7 @@ impl App {
             && self.view.page != 4
         {
             let poll = matches!(job, Job::Read) && self.view.state.is_some();
-            let skip = poll
-                && (self.view.pending.is_some()
-                    || !matches!(self.view.page, 0 | 3)
-                    || self.queued.is_some());
+            let skip = poll && (!matches!(self.view.page, 0 | 3) || self.queued.is_some());
             if !skip {
                 let changed = match result {
                     Ok(s) => {
@@ -454,11 +451,7 @@ impl App {
         let w = (386. * self.scale).round() as i32;
         let h = ((self.layout.h * self.scale).ceil() as i32).min(a.bottom - a.top - margin * 2);
         self.limit = (self.layout.h - h as f32 / self.scale).max(0.);
-        self.scroll = if self.view.pending.is_some() {
-            self.limit
-        } else {
-            self.scroll.min(self.limit)
-        };
+        self.scroll = self.scroll.min(self.limit);
         SetWindowPos(
             self.h,
             HWND_TOPMOST,
@@ -494,7 +487,6 @@ impl App {
         }
     }
     unsafe fn operation(&mut self, job: Job) {
-        self.view.pending = None;
         self.view.note = if matches!(job, Job::Save(_)) {
             "Saving backup..."
         } else {
@@ -512,9 +504,6 @@ impl App {
             return;
         };
         let mut action = item.action.clone();
-        if self.view.pending.is_some() && !matches!(action, Action::Apply | Action::Cancel) {
-            return;
-        }
         if item.kind == 6 {
             if let (Some(x), Action::Change(Edit::LevelDpi(_, v))) = (x, &mut action) {
                 if x > item.x + 146. {
@@ -525,18 +514,11 @@ impl App {
                 return;
             }
         }
-        let label = item.text.clone();
         let state = self.view.state;
         use Action::*;
         match action {
-            Change(e) => {
-                let q = layout::question(&e, &label);
-                self.view.pending = Some((e, q));
-                self.layout();
-                return;
-            }
-            Apply => {
-                if let (Some(s), Some((edit, _))) = (state, self.view.pending.take()) {
+            Change(edit) => {
+                if let Some(s) = state {
                     self.operation(Job::Edit(s.revision, edit));
                 }
                 return;
@@ -674,10 +656,8 @@ impl App {
             Side(n) => self.view.side = n,
             Mod(n) => self.view.mods ^= n,
             Functions(f) => self.view.functions = f,
-            Cancel => {}
             None => return,
         }
-        self.view.pending = Option::None;
         self.layout();
     }
     unsafe fn context(&mut self) {
@@ -772,11 +752,7 @@ impl App {
                         (i + 1) % n
                     };
                     let b = &self.layout.items[i];
-                    if b.active()
-                        && b.kind != 6
-                        && (self.view.pending.is_none()
-                            || matches!(b.action, Action::Apply | Action::Cancel))
-                    {
+                    if b.active() && b.kind != 6 {
                         self.focus = Some(i);
                         self.scroll =
                             (b.y + b.h + 12. - (self.layout.h - self.limit)).clamp(0., self.limit);
@@ -832,11 +808,7 @@ impl App {
                     KillTimer(self.h, 2);
                     self.automatic()
                 }
-                3 if self.visible()
-                    && !self.busy
-                    && matches!(self.view.page, 0 | 3)
-                    && self.view.pending.is_none() =>
-                {
+                3 if self.visible() && !self.busy && matches!(self.view.page, 0 | 3) => {
                     self.start(Job::Read)
                 }
                 _ => {}

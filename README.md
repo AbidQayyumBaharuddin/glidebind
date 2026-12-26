@@ -6,24 +6,24 @@
 
 Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from the Windows system tray. GlideBind runs as one native executable. Open the panel when you need it and press **Esc** to put it away.
 
-[Download v0.7.0-alpha and SHA256SUMS](https://github.com/AbidQayyumBaharuddin/glidebind/releases/tag/v0.7.0-alpha) · [Hardware compatibility](docs/compatibility.md)
+[Download v0.8.0-alpha for Windows x64](https://github.com/AbidQayyumBaharuddin/glidebind/releases/tag/v0.8.0-alpha) · [Hardware compatibility](docs/compatibility.md)
 
 [Help test a mouse](#help-test-a-mouse) · [Get started](#get-started) · [Controls](#controls) · [Backups and recovery](docs/guide.md#recovery) · [Build](#build) · [Testing](TESTING.md)
 
 ## Current limitations
 
-**Only one mouse has been tested for configuration.** GlideBind verified the MCHOSE A7 V2 Ultra+ with its stock 2.4 GHz receiver and mouse firmware **5.46.2.4**. Export your profiles in M HUB before changing settings.
+**Only one mouse has been tested for configuration.** GlideBind verified the MCHOSE A7 V2 Ultra+ with its stock 2.4 GHz receiver and mouse firmware **5.46.2.4**. **A single click writes the selected setting to the mouse.** Export your profiles in M HUB before changing settings.
 
-| Area | What to expect in v0.7.0-alpha |
+| Area | What to expect in v0.8.0-alpha |
 | --- | --- |
 | Other mice | Selected MCHOSE models have read-only detection. All non-A7 vendor readings are experimental and have only been tested with simulated responses. Battery, DPI or polling rate may be missing or incorrect. |
 | Connections | No configuration over Bluetooth or a USB cable. Dock controls and firmware updates are unsupported. Shared receivers can hide the paired model. |
-| Windows | The x64 executable is unsigned. Windows SmartScreen may warn on launch. The portable package passed a clean Windows Server 2022 test. Independent testing on a fresh Windows 11 desktop is still pending. |
+| Windows | The x64 executable is unsigned. Windows SmartScreen may warn on launch. Release packages are checked on Windows Server 2022. Independent testing on a fresh Windows 11 desktop is still pending. |
 | Recovery | Backups depend on the Windows account, receiver path and firmware. Keep separate M HUB exports. |
 
 ## Help test a mouse
 
-**v0.7.0-alpha** adds experimental battery readings for selected SteelSeries, ATK, VXE, VGN, Lamzu and Attack Shark devices, plus polling rate for some wired SteelSeries mice. Pulsar, Endgame Gear, ZOWIE, Finalmouse and HyperX entries are detection-only. [Check coverage by connection](docs/compatibility.md#fps-mouse-discovery).
+**v0.8.0-alpha** adds battery queries for selected Pulsar, Endgame Gear, ZOWIE, Finalmouse and HyperX devices. Check **Devices → Scan again** for available DPI and polling-rate readings. ZOWIE and some HyperX models are battery-only. A **~** marks a voltage estimate. The tray shows a number without this marker. [Check coverage by connection](docs/compatibility.md#fps-mouse-discovery).
 
 Have a mouse to test? A missing device is useful evidence too. Choose **Issues → New issue** and use one report per model and connection.
 
@@ -34,7 +34,7 @@ Have a mouse to test? A missing device is useful evidence too. Choose **Issues �
 
 1. Use the official prerelease or [build locally](#build). Keep the mouse awake and use one connection throughout. Leave settings and profiles unchanged.
 2. For a readings check, note the battery, active DPI and configured polling rate in the vendor app. Close that app before opening GlideBind.
-3. Open **Devices** and select **Scan again**. Record the mouse row, including its status. Use the row for the mouse you are testing. Repeat the scan once. Skip **Apply**, restore and automatic profile rules.
+3. Open **Devices** and select **Scan again**. Record the mouse row, including its status. Use the row for the mouse you are testing. Repeat the scan once. Stay on Devices. Avoid mouse controls, restore and automatic profile rules.
 4. Report each pair in vendor / GlideBind order, for example **1600 / 1600 DPI**. Mark missing values **unavailable** and skipped checks **untested**. A rate in Hz is the configured value, not measured throughput.
 
 **Protect your privacy.** Issues are public. Share only the relevant short VID/PID if available. Omit serials, paths, personal details, screenshots, logs, profile exports and backups. [Report security concerns privately](SECURITY.md).
@@ -46,9 +46,9 @@ A matching reading helps validate that specific model, firmware and connection. 
 **Check your hardware first.** Only one A7 V2 Ultra+ has been tested, using its stock 2.4 GHz receiver and mouse firmware 5.46.2.4. Other models are limited to detection or experimental read-only queries. Bluetooth configuration, wired configuration, docks and firmware updates remain unsupported. [See the exact compatibility checks](docs/guide.md#compatibility-and-precautions).
 
 1. Export each onboard profile from M HUB as a fallback. Close M HUB and any earlier GlideBind or M-Helper instance.
-2. Download `GlideBind-v0.7.0-alpha-win-x64.zip` and `SHA256SUMS` from the prerelease. Compare the SHA-256 hash with the checksum before extracting the ZIP. You can also [build locally](#build). Put the folder where you intend to keep it.
+2. Use the matching v0.8.0-alpha ZIP and checksum for these features. Compare the SHA-256 hash with the checksum before extracting the ZIP. You can also [build locally](#build). Put the folder where you intend to keep it.
 3. Run `GlideBind.exe` without administrator privileges. Wake the mouse and open **Devices** to check compatibility. For A7 configuration, connect just one A7 receiver.
-4. On a supported A7, choose **Advanced → Back up** for each profile you use. Review changes before choosing **Apply** and wait for verification before disconnecting.
+4. On a supported A7, choose **Advanced → Back up** for each profile you use. **Settings take effect immediately.** Wait for verification before making another change or disconnecting.
 
 ## Controls
 
@@ -58,7 +58,7 @@ A matching reading helps validate that specific model, firmware and connection. 
 
 Hover or tab to a setting for a hint in the status line. Use **DPI**, **Buttons** and **Devices** for the three detail views.
 
-**Choose the battery shown in the tray.** In v0.7.0-alpha, open **Devices → Tray battery** after a scan returns another percentage. The selected receiver or cable ID is saved locally. The A7 remains the only settings target. Identical IDs cannot be selected separately.
+**Choose the battery shown in the tray.** Open **Devices → Tray battery** after a scan returns another percentage. The selected receiver or cable ID is saved locally. The A7 remains the only settings target. Identical IDs cannot be selected separately.
 
 <img src="docs/images/multi.png" width="390" alt="Simulated battery source selection with a SteelSeries mouse selected">
 
@@ -82,7 +82,7 @@ Open **Devices** to scan locally. The scanner recognises selected IDs from the c
 
 ### Edit DPI levels
 
-Select **DPI** in the bottom row. Choose how many levels the mouse button cycles through. Click a track to preview a value or adjust it by 50 DPI with the minus and plus buttons. The first two thirds of each track cover 200–4,200 DPI for finer control. Click a numbered dot to select that level. Review the change and click **Apply**.
+Select **DPI** in the bottom row. Choose how many levels the mouse button cycles through. Click a track to set a value or adjust it by 50 DPI with the minus and plus buttons. The first two thirds of each track cover 200–4,200 DPI for finer control. Click a numbered dot to select that level. Reducing the level count moves any higher active level to the last remaining one.
 
 <img src="docs/images/dpi.png" width="390" alt="Six numbered DPI levels with LED colours, sensitivity tracks and fine adjustment buttons">
 
