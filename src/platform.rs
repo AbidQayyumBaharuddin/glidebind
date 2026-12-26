@@ -142,18 +142,6 @@ pub unsafe fn set_glass(win: HWND, s: &mut Style, enabled: bool) {
         s.glass = set(win, &mut attr) != 0 && enabled;
     }
 }
-pub unsafe fn color(win: HWND, s: Style) -> Option<u32> {
-    let mut colors = [0xffffff; 16];
-    let mut c = CHOOSECOLORW {
-        lStructSize: size_of::<CHOOSECOLORW>() as u32,
-        hwndOwner: win,
-        rgbResult: swap(s.accent),
-        lpCustColors: colors.as_mut_ptr(),
-        Flags: CC_RGBINIT | CC_FULLOPEN,
-        ..zeroed()
-    };
-    (ChooseColorW(&mut c) != 0).then_some(c.rgbResult)
-}
 pub fn rule(path: &str, n: Option<u32>) -> bool {
     set(RULES, path, n)
 }

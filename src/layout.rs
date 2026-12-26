@@ -15,6 +15,10 @@ pub enum Action {
     Theme(u32),
     System,
     Custom,
+    Swatch(u32),
+    Channel(u8),
+    SaveColour,
+    DiscardColour,
     Side(u8),
     Mod(u8),
     Functions(bool),
@@ -27,6 +31,8 @@ pub struct View {
     pub note: String,
     pub devices: Vec<crate::drivers::catalog::Row>,
     pub page: u8,
+    pub colour: u32,
+    pub previous: u8,
     pub pending: Option<(Edit, String)>,
     pub side: u8,
     pub mods: u8,
@@ -45,11 +51,12 @@ pub struct Item {
 }
 impl Item {
     pub fn active(&self) -> bool {
-        matches!(self.kind, 0 | 5 | 6 | 9..=16) && self.action != Action::None
+        matches!(self.kind, 0 | 5 | 6 | 9..=18) && self.action != Action::None
     }
 }
 #[derive(Default)]
 pub struct Layout {
+    pub preview: u32,
     pub items: Vec<Item>,
     pub h: f32,
     n: u8,
@@ -167,6 +174,37 @@ impl Layout {
             h: 18.,
             ..Default::default()
         };
+        if v.page == 5 {
+            l.preview = v.colour;
+            l.text("Accent colour", "", 29., 2);
+            l.h += 14.;
+            l.text(&format!("#{:06X}", v.colour & 0xffffff), "Preview", 62., 19);
+            l.line("Palette", "");
+            l.row(8);
+            for rgb in [
+                0xffb900, 0xff8c00, 0xf7630c, 0xe81123, 0xea005e, 0xc239b3, 0x8764b8, 0x744da9,
+                0x6b69d6, 0x0078d4, 0x0099bc, 0x00b7c3, 0x00b294, 0x10893e, 0x498205, 0x68768a,
+                0xffdb75, 0xffac99, 0xff94bb, 0xc4a7ff, 0x80caff, 0x64dfd0, 0x9cdb85, 0xb7bcc6,
+            ] {
+                let colour = 0xff000000 | rgb;
+                l.btn("", v.colour == colour, Action::Swatch(colour));
+                l.items.last_mut().unwrap().kind = 17;
+            }
+            l.line("Fine tune", "RGB");
+            l.row(1);
+            for (shift, name) in [(16, "Red"), (8, "Green"), (0, "Blue")] {
+                l.btn(name, false, Action::Channel(shift));
+                let b = l.items.last_mut().unwrap();
+                b.kind = 18;
+                b.right = ((v.colour >> shift) & 255).to_string();
+            }
+            l.h += 12.;
+            l.row(2);
+            l.btn("Cancel", false, Action::DiscardColour);
+            l.btn("Use colour", true, Action::SaveColour);
+            l.h += 18.;
+            return l;
+        }
         let status = v
             .state
             .map(|s| {
@@ -559,4 +597,38 @@ mod tests {
             }
         }
     }
+}
+
+#[test]
+fn picker_is_local_and_complete() {
+    let v = View {
+        page: 5,
+        colour: 0xffffb900,
+        ..View::default()
+    };
+    let l = Layout::new(&v, 0, false, 0xffabcdef);
+    assert_eq!(l.items.iter().filter(|i| i.kind == 17).count(), 24);
+    assert_eq!(
+        l.items
+            .iter()
+            .filter(|i| i.kind == 17 && i.selected)
+            .count(),
+        1
+    );
+    assert_eq!(
+        l.items
+            .iter()
+            .filter(|i| i.kind == 18)
+            .map(|i| i.right.as_str())
+            .collect::<Vec<_>>(),
+        ["255", "185", "0"]
+    );
+    assert!(l.items.iter().all(|i| matches!(
+        i.action,
+        Action::Swatch(_)
+            | Action::Channel(_)
+            | Action::SaveColour
+            | Action::DiscardColour
+            | Action::None
+    )));
 }

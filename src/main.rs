@@ -560,11 +560,33 @@ impl App {
                 }
                 return;
             }
-            Theme(_) | System | Custom => {
+            Custom => {
+                self.view.previous = self.view.page;
+                self.view.page = 5;
+                self.view.colour = self.style.accent;
+                self.scroll = 0.;
+            }
+            DiscardColour => {
+                self.view.page = self.view.previous;
+                self.scroll = 0.;
+            }
+            Swatch(rgb) => {
+                self.view.colour = rgb;
+                self.update_picker(i);
+                return;
+            }
+            Channel(n) => {
+                if let Some(x) = x {
+                    let value = ((x - item.x - 66.) * 255. / 220.).round().clamp(0., 255.) as u32;
+                    self.channel(i, n, value);
+                }
+                return;
+            }
+            Theme(_) | System | SaveColour => {
                 let ok = match action {
                     Theme(n) => pref("Theme", n),
                     System => pref("Accent", u32::MAX),
-                    _ => color(self.h, self.style).is_none_or(|c| pref("Accent", c)),
+                    _ => pref("Accent", paint::swap(self.view.colour)),
                 };
                 if !ok {
                     msg(
@@ -573,6 +595,10 @@ impl App {
                         "Could not save appearance settings",
                         false,
                     );
+                }
+                if ok && action == SaveColour {
+                    self.view.page = self.view.previous;
+                    self.scroll = 0.;
                 }
                 self.theme();
                 return;
@@ -631,7 +657,42 @@ impl App {
         }
         self.load_rules();
     }
+    unsafe fn update_picker(&mut self, i: usize) {
+        self.layout = Layout::new(
+            &self.view,
+            self.style.theme,
+            self.style.custom,
+            self.style.accent,
+        );
+        self.focus = Some(i);
+        self.paint()
+    }
+    unsafe fn channel(&mut self, i: usize, n: u8, value: u32) {
+        self.view.colour = (self.view.colour & !(255 << n)) | (value << n);
+        self.update_picker(i)
+    }
     unsafe fn key(&mut self, k: u16) {
+        if self.view.page == 5 {
+            if k == VK_ESCAPE {
+                self.view.page = self.view.previous;
+                self.scroll = 0.;
+                self.layout();
+                return;
+            }
+            if let Some(i) = self.focus {
+                if let Action::Channel(n) = self.layout.items[i].action {
+                    let val = ((self.view.colour >> n) & 255) as i32;
+                    if matches!(k, VK_LEFT | VK_RIGHT) {
+                        self.channel(
+                            i,
+                            n,
+                            (val + if k == VK_LEFT { -1 } else { 1 }).clamp(0, 255) as u32,
+                        );
+                        return;
+                    }
+                }
+            }
+        }
         match k {
             VK_ESCAPE => self.hide(),
             VK_RETURN | VK_SPACE => {
@@ -733,6 +794,14 @@ impl App {
                 let hit = self.layout.items.iter().position(|it| {
                     it.active() && x >= it.x && x < it.x + it.w && y >= it.y && y < it.y + it.h
                 });
+                if id == WM_MOUSEMOVE && a & 1 != 0 && self.view.page == 5 {
+                    if let Some(i) = self.pressed {
+                        if matches!(self.layout.items[i].action, Action::Channel(_)) {
+                            self.click(i, Some(x));
+                            return;
+                        }
+                    }
+                }
                 if id == WM_LBUTTONDOWN {
                     self.pressed = hit;
                 }

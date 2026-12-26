@@ -256,6 +256,66 @@ impl Renderer {
             }
             let mut r = rect(item.x, y, item.w, item.h);
             match item.kind {
+                19 => {
+                    let rgb = layout.preview;
+                    c.tile(r, rgb, 0x33888888, 1.);
+                    c.text(
+                        rect(r.X + 16., y, 170., r.Height),
+                        &item.text,
+                        ink(rgb),
+                        21.,
+                        true,
+                        0,
+                    );
+                    c.text(
+                        rect(r.X + 188., y, 134., r.Height),
+                        "Preview",
+                        ink(rgb),
+                        13.,
+                        false,
+                        2,
+                    );
+                }
+                17 => {
+                    if let Action::Swatch(rgb) = item.action {
+                        let hot = focus == Some(i) || hover == Some(i);
+                        c.tile(
+                            r,
+                            rgb,
+                            if hot { fg } else { 0x40888888 },
+                            if hot { 2. } else { 1. },
+                        );
+                        if item.selected {
+                            c.text(r, "\u{e73e}", ink(rgb), 17., true, 1);
+                        }
+                    }
+                }
+                18 => {
+                    if let Action::Channel(n) = item.action {
+                        let x = r.X + 66.;
+                        let cy = y + 18.;
+                        if focus == Some(i) {
+                            c.tile(r, 0, fg, 1.)
+                        }
+                        c.text(rect(r.X + 4., y, 60., 36.), &item.text, fg, 13., false, 0);
+                        c.text(rect(r.X + 300., y, 40., 36.), &item.right, fg, 13., true, 2);
+                        let val = item.right.parse::<f32>().unwrap_or_default();
+                        let tone = match n {
+                            16 => 0xfff05a55,
+                            8 => 0xff34b974,
+                            _ => 0xff4896ff,
+                        };
+                        let mut pen = null_mut();
+                        let thumb = x + 220. * val / 255.;
+                        GdipCreatePen1(0x88888888, 4., UnitPixel, &mut pen);
+                        GdipDrawLine(g, pen, x, cy, x + 220., cy);
+                        GdipDeletePen(pen);
+                        GdipCreatePen1(tone, 4., UnitPixel, &mut pen);
+                        GdipDrawLine(g, pen, x, cy, thumb, cy);
+                        GdipDeletePen(pen);
+                        c.dot(thumb - 8., cy - 8., 16., 16., tone, fg);
+                    }
+                }
                 5 => {
                     if hover == Some(i) || focus == Some(i) {
                         c.tile(
@@ -330,9 +390,14 @@ impl Renderer {
                     );
                 }
                 0 | 9..=16 => {
-                    let text = if item.selected { ink(s.accent) } else { fg };
-                    let fill = if item.selected {
+                    let accent = if item.action == Action::SaveColour {
+                        layout.preview
+                    } else {
                         s.accent
+                    };
+                    let text = if item.selected { ink(accent) } else { fg };
+                    let fill = if item.selected {
+                        accent
                     } else if s.light {
                         0xbcffffff
                     } else {

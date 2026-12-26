@@ -80,6 +80,10 @@ Select **DPI** in the bottom row. Choose how many levels the mouse button cycles
 
 **Appearance** follows Windows by default. Choose Light or Dark and a custom accent in Advanced. Windows transparency settings control the acrylic backdrop.
 
+Under **Accent colour**, select **Custom** to preview 24 swatches or drag the RGB sliders. Tab to a slider and use the arrow keys for precise adjustments. Choose **Use colour** to save, **Cancel** or **Esc** to discard, or **Windows** to follow the system accent.
+
+![Accent picker in dark and light mode](docs/images/picker.png)
+
 **Recovery** saves an encrypted snapshot of the active slot. Restore checks the receiver and firmware, then verifies all 63 configuration bytes after writing.
 </td></tr>
 </table>
