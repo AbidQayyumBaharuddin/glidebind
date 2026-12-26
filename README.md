@@ -6,6 +6,8 @@
 
 Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from the Windows system tray. GlideBind runs as one native executable. Open the panel when you need it and press **Esc** to put it away.
 
+[Download v0.7.0-alpha and SHA256SUMS](https://github.com/AbidQayyumBaharuddin/glidebind/releases/tag/v0.7.0-alpha) · [Hardware compatibility](docs/compatibility.md)
+
 [Help test a mouse](#help-test-a-mouse) · [Get started](#get-started) · [Controls](#controls) · [Backups and recovery](docs/guide.md#recovery) · [Build](#build) · [Testing](TESTING.md)
 
 ## Current limitations
@@ -19,18 +21,16 @@ Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from t
 | Windows | The x64 executable is unsigned. Windows SmartScreen may warn on launch. The portable package passed a clean Windows Server 2022 test. Independent testing on a fresh Windows 11 desktop is still pending. |
 | Recovery | Backups depend on the Windows account, receiver path and firmware. Keep separate M HUB exports. |
 
-[Previous release (v0.6.1-alpha) and SHA256SUMS](https://github.com/AbidQayyumBaharuddin/glidebind/releases/tag/v0.6.1-alpha) · [Hardware compatibility](docs/compatibility.md)
-
 ## Help test a mouse
 
-**v0.7.0-alpha preview** adds experimental battery readings for selected SteelSeries, ATK, VXE, VGN, Lamzu and Attack Shark devices, plus polling rate for some wired SteelSeries mice. Pulsar, Endgame Gear, ZOWIE, Finalmouse and HyperX entries are detection-only. These features are absent from v0.6.1-alpha. [Check coverage by connection](docs/compatibility.md#fps-mouse-discovery).
+**v0.7.0-alpha** adds experimental battery readings for selected SteelSeries, ATK, VXE, VGN, Lamzu and Attack Shark devices, plus polling rate for some wired SteelSeries mice. Pulsar, Endgame Gear, ZOWIE, Finalmouse and HyperX entries are detection-only. [Check coverage by connection](docs/compatibility.md#fps-mouse-discovery).
 
 Have a mouse to test? A missing device is useful evidence too. Choose **Issues → New issue** and use one report per model and connection.
 
 | What you checked | Where to report |
 | --- | --- |
-| Whether GlideBind finds and names your mouse, including missing or incorrect matches | [Mouse compatibility report](.github/ISSUE_TEMPLATE/compatibility.yml) |
-| Whether the readings agree with your vendor app, including partial results | [Read-only test results](.github/ISSUE_TEMPLATE/validation.yml) |
+| Whether GlideBind finds and names your mouse, including missing or incorrect matches | [Mouse compatibility report](https://github.com/AbidQayyumBaharuddin/glidebind/issues/new?template=compatibility.yml) |
+| Whether the readings agree with your vendor app, including partial results | [Read-only test results](https://github.com/AbidQayyumBaharuddin/glidebind/issues/new?template=validation.yml) |
 
 1. Use the official prerelease or [build locally](#build). Keep the mouse awake and use one connection throughout. Leave settings and profiles unchanged.
 2. For a readings check, note the battery, active DPI and configured polling rate in the vendor app. Close that app before opening GlideBind.
@@ -46,9 +46,9 @@ A matching reading helps validate that specific model, firmware and connection. 
 **Check your hardware first.** Only one A7 V2 Ultra+ has been tested, using its stock 2.4 GHz receiver and mouse firmware 5.46.2.4. Other models are limited to detection or experimental read-only queries. Bluetooth configuration, wired configuration, docks and firmware updates remain unsupported. [See the exact compatibility checks](docs/guide.md#compatibility-and-precautions).
 
 1. Export each onboard profile from M HUB as a fallback. Close M HUB and any earlier GlideBind or M-Helper instance.
-2. Use the Windows x64 ZIP for the version you want to test, compare its SHA-256 hash with **SHA256SUMS** and extract it, or [build locally](#build). Put the folder where you intend to keep it.
-3. Run `GlideBind.exe` without administrator privileges. Connect one receiver and wake the mouse.
-4. Choose **Advanced → Back up** for each profile you use. Review changes before choosing **Apply** and wait for verification before disconnecting.
+2. Download `GlideBind-v0.7.0-alpha-win-x64.zip` and `SHA256SUMS` from the prerelease. Compare the SHA-256 hash with the checksum before extracting the ZIP. You can also [build locally](#build). Put the folder where you intend to keep it.
+3. Run `GlideBind.exe` without administrator privileges. Wake the mouse and open **Devices** to check compatibility. For A7 configuration, connect just one A7 receiver.
+4. On a supported A7, choose **Advanced → Back up** for each profile you use. Review changes before choosing **Apply** and wait for verification before disconnecting.
 
 ## Controls
 
@@ -127,7 +127,6 @@ cargo build --locked --release
 ```
 
 Find the executable in `target/x86_64-pc-windows-msvc/release/`. The test suite runs without a mouse. See [validation and hardware limits](TESTING.md) and the [changelog](CHANGELOG.md).
-
 
 ## Credits and license
 
