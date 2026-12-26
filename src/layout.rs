@@ -12,6 +12,7 @@ pub enum Action {
     Backup,
     Restore,
     Report,
+    TraySource(u32),
     Theme(u32),
     System,
     Custom,
@@ -29,6 +30,7 @@ use Action::{Change, Page};
 pub struct View {
     pub state: Option<State>,
     pub note: String,
+    pub tray_source: u32,
     pub devices: Vec<crate::drivers::catalog::Row>,
     pub page: u8,
     pub colour: u32,
@@ -215,6 +217,19 @@ impl Layout {
                 )
             })
             .unwrap_or_else(|| "Offline".into());
+        let status = if v.page == 4 {
+            if v.tray_source == 0 {
+                v.state.map(|s| s.battery)
+            } else {
+                v.devices
+                    .iter()
+                    .find(|r| r.source == v.tray_source)
+                    .and_then(|r| r.percent)
+            }
+            .map_or_else(|| "Tray  —".into(), |n| format!("Tray  {n}%"))
+        } else {
+            status
+        };
         let title = match v.page {
             1 => "Advanced",
             2 => "Side buttons",
@@ -273,6 +288,35 @@ impl Layout {
                     if row.detail.contains('\n') { 80. } else { 58. },
                     8,
                 );
+            }
+            if v.tray_source != 0 || v.devices.iter().any(|r| r.percent.is_some()) {
+                l.line("Tray battery", "Every 5 min");
+                l.row(1);
+                l.btn(
+                    "A7 V2 Ultra+ (default)",
+                    v.tray_source == 0,
+                    Action::TraySource(0),
+                );
+                for row in v.devices.iter().filter(|r| r.percent.is_some()) {
+                    l.btn(
+                        format!("{}  ·  {}%", row.name, row.percent.unwrap()),
+                        v.tray_source == row.source,
+                        Action::TraySource(row.source),
+                    );
+                }
+                if v.tray_source != 0
+                    && !v
+                        .devices
+                        .iter()
+                        .any(|r| r.source == v.tray_source && r.percent.is_some())
+                {
+                    l.text(
+                        "Selected source unavailable. Wake it and rescan.",
+                        "",
+                        24.,
+                        7,
+                    );
+                }
             }
             l.h += 14.;
             l.text("Button counts come from Windows. No serials.", "", 18., 7);
@@ -631,4 +675,31 @@ fn picker_is_local_and_complete() {
             | Action::DiscardColour
             | Action::None
     )));
+}
+
+#[test]
+fn tray_only_offers_valid_batteries() {
+    let mut v = View {
+        page: 4,
+        tray_source: 123,
+        devices: vec![crate::drivers::catalog::passive(
+            "1038:1838",
+            Default::default(),
+        )],
+        ..Default::default()
+    };
+    let buttons = |v: &View| {
+        Layout::new(v, 0, false, 0)
+            .items
+            .into_iter()
+            .filter_map(|b| match b.action {
+                Action::TraySource(key) => Some((key, b.selected)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(buttons(&v), [(0, false)]);
+    v.devices[0].source = 123;
+    v.devices[0].percent = Some(0);
+    assert_eq!(buttons(&v), [(0, false), (123, true)]);
 }

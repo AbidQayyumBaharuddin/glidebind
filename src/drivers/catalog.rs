@@ -12,6 +12,8 @@ pub type Inventory = BTreeMap<String, Capabilities>;
 
 pub struct Row {
     pub name: String,
+    pub source: u32,
+    pub percent: Option<u8>,
     pub detail: String,
     pub status: &'static str,
 }
@@ -19,6 +21,8 @@ impl Row {
     pub fn new(name: impl Into<String>, detail: impl Into<String>, status: &'static str) -> Self {
         Self {
             name: name.into(),
+            source: 0,
+            percent: None,
             detail: detail.into(),
             status,
         }
@@ -78,7 +82,7 @@ pub(super) const RAZER: &[(&str, &str)] = &[
     ("1532:00BE", "Razer DeathAdder V4 Pro"),
     ("1532:00BF", "Razer DeathAdder V4 Pro"),
 ];
-// Windows inventory only. Some OEM receivers are shared across brands.
+// Display labels only. Reader capabilities are independently allowlisted.
 pub(super) const FPS: &[(&str, &str)] = &[
     ("1038:1836", "SteelSeries Aerox 3"),
     ("1038:1838", "SteelSeries Aerox 3 Wireless"),
@@ -127,6 +131,34 @@ pub(super) const FPS: &[(&str, &str)] = &[
     ("1D57:FA65", "Shared Beken receiver"),
     ("1D57:FA61", "Attack Shark X3 family"),
     ("1D57:212C", "Attack Shark G3 Pro family"),
+    ("3554:F58C", "VXE R1 Pro / Pro Max"),
+    ("3554:F58E", "VXE R1 SE receiver"),
+    ("3554:F58F", "VXE R1 SE / SE+"),
+    ("373B:1272", "VXE R1 Pro / Pro Max"),
+    ("373B:124C", "VXE R1 NK"),
+    ("3554:F50D", "Lamzu Atlantis / Thorn"),
+    ("3554:F510", "Lamzu Atlantis / Thorn"),
+    ("3554:F50F", "Lamzu Atlantis / Thorn"),
+    ("3554:F507", "Pulsar X2 V2 family"),
+    ("3554:F508", "Pulsar X2 V2 family"),
+    ("3554:F509", "Pulsar X2 V2 family"),
+    ("3367:1960", "Endgame Gear XM2we"),
+    ("3367:1961", "Endgame Gear XM2we"),
+    ("3367:1970", "Endgame Gear 4K receiver"),
+    ("361D:0100", "Finalmouse UltralightX"),
+    ("361D:0300", "Finalmouse Starlight X"),
+    ("361D:0301", "Finalmouse Starlight X"),
+    ("04A5:8005", "ZOWIE EC-CW"),
+    ("04A5:8006", "ZOWIE EC-CW receiver"),
+    ("04A5:8008", "ZOWIE U2 receiver"),
+    ("04A5:800A", "ZOWIE DW receiver"),
+    ("03F0:0F98", "HyperX Pulsefire Haste 2"),
+    ("03F0:0D97", "HyperX Pulsefire Haste 2"),
+    ("03F0:0AB5", "HyperX Pulsefire Haste 2 Core"),
+    ("03F0:0DA0", "HyperX Pulsefire Haste 2 Mini"),
+    ("03F0:028E", "HyperX Pulsefire Haste Wireless"),
+    ("03F0:048E", "HyperX Pulsefire Haste Wireless"),
+    ("0951:16E1", "HyperX Pulsefire Dart"),
 ];
 const TABLES: [&[(&str, &str)]; 5] = [MCHOSE_V2, MCHOSE, LOGITECH, RAZER, FPS];
 
@@ -202,7 +234,7 @@ mod tests {
             let path = format!("#vid_{}&pid_{}&mi_02&col02#", &id[..4], &id[5..]).to_lowercase();
             assert!(super::super::choose(super::super::REGISTRY, &[path]).is_err());
         }
-        assert_eq!(seen.len(), 92);
+        assert_eq!(seen.len(), 120);
     }
     #[test]
     fn shared_ids_never_guess_the_paired_mouse() {

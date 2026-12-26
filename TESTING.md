@@ -29,3 +29,9 @@ The A7 V2 Ultra+ passed all 15 trials described above. One filter trial returned
 ## 0.6.1-alpha
 
 The clean-package job uses a separate Windows Server 2022 runner with no checkout. It verifies the archive checksum and contents, starts the extracted executable in tray mode, opens the panel via a second launch, hides and reopens it, and checks graceful exit. This covers the portable package without hardware. Windows 11 shell integration, SmartScreen and sign-in behaviour still need desktop checks.
+
+## 0.7.0-alpha
+
+Synthetic tests cover report boundaries, getter commands, rejection of invalid levels and checksums, differing USB transports, registry exclusion and tray source selection. Only the A7 was available physically. It passed all 15 temporary edit trials with restoration verified after each trial. Four panel cycles passed and a fresh read matched the encrypted snapshot after restart.
+
+For multi-mouse validation, compare percentages to the vendor utility with each device awake. Select a source under Devices, restart and rescan. Disconnect the selected receiver while idle. Its tray reading should clear after a scan or scheduled check. Reconnect, rescan and return to the A7 default. Identical IDs are grouped. No settings writes are needed.

@@ -116,4 +116,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum --check SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "GlideBind $GITHUB_REF_NAME" --notes "New accent palette, live preview and RGB sliders. Unsigned Windows x64 preview. Only the A7 V2 Ultra+ with the documented receiver and firmware has been tested. Export profiles before use. Matching source and licence included." *.zip SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "GlideBind $GITHUB_REF_NAME" --notes "Selectable tray battery, experimental FPS mouse readings and expanded read-only identification. Unsigned Windows x64 preview. Only the A7 V2 Ultra+ with the documented receiver and firmware has been tested. Export profiles before use. Matching source and licence included." *.zip SHA256SUMS

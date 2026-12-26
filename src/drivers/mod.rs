@@ -3,6 +3,9 @@
 pub mod catalog;
 pub mod mchose;
 mod telemetry;
+pub fn tray_reading(key: u32) -> Option<u8> {
+    telemetry::selected(key)
+}
 use crate::platform;
 use catalog::{Inventory, Row};
 use std::path::PathBuf;

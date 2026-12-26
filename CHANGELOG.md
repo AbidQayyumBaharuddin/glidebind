@@ -1,3 +1,9 @@
+# 0.7.0-alpha
+
+- Select the tray battery under Devices. A percentage from a unique receiver or cable ID is required for external sources. Only the verified A7 can change profiles or settings.
+- Expand the catalogue to 120 USB IDs, including Pulsar, Lamzu, Endgame Gear, ZOWIE, Finalmouse and HyperX.
+- Add experimental SteelSeries battery and wired polling queries, shared ATK/VXE/VGN readers, Lamzu battery queries and passive Attack Shark model detection. See [coverage](docs/compatibility.md) for limits.
+
 # 0.6.1-alpha
 
 - Pick an accent from 24 swatches or tune RGB with the mouse or arrow keys. Preview the hex value and contrast in light and dark mode before saving.
