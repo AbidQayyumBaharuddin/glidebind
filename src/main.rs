@@ -152,7 +152,14 @@ struct App {
 impl App {
     unsafe fn new(h: HWND) -> Self {
         let (tx, rx) = worker(h as usize);
-        let mut a = Self {
+        let mut a = Self::with_channels(h, tx, rx);
+        tray(h, None, a.style.accent, true, false);
+        SetTimer(h, 1, 300000, None);
+        a.load_rules();
+        a
+    }
+    unsafe fn with_channels(h: HWND, tx: Sender<Job>, rx: Receiver<Reply>) -> Self {
+        Self {
             h,
             tx,
             rx,
@@ -183,11 +190,7 @@ impl App {
             active: None,
             retries: 0,
             exiting: false,
-        };
-        tray(h, None, a.style.accent, true, false);
-        SetTimer(h, 1, 300000, None);
-        a.load_rules();
-        a
+        }
     }
     fn visible(&self) -> bool {
         self.renderer.is_some()
@@ -506,9 +509,6 @@ impl App {
         let mut action = item.action.clone();
         if item.kind == 6 {
             if let (Some(x), Action::Change(Edit::LevelDpi(_, v))) = (x, &mut action) {
-                if x > item.x + 146. {
-                    return;
-                }
                 *v = layout::track_value((x - item.x - 10.) / 130.);
             } else {
                 return;
@@ -823,7 +823,9 @@ impl App {
                 let x = b as i16 as f32 / self.scale;
                 let y = (b >> 16) as i16 as f32 / self.scale + self.scroll;
                 let hit = self.layout.items.iter().position(|it| {
-                    it.active() && x >= it.x && x < it.x + it.w && y >= it.y && y < it.y + it.h
+                    // Exclude the numeric label on both press and release.
+                    let width = if it.kind == 6 { 146. } else { it.w };
+                    it.active() && x >= it.x && x < it.x + width && y >= it.y && y < it.y + it.h
                 });
                 if id == WM_MOUSEMOVE && a & 1 != 0 && self.view.page == 5 {
                     if let Some(i) = self.pressed {
@@ -985,6 +987,79 @@ mod tests {
             UnregisterClassW(class, instance);
         }
     }
+    // Drive the production click path with an isolated queue and no HID worker.
+    fn panel(page: u8) -> (App, Receiver<Job>) {
+        let (tx, jobs) = channel();
+        let mut app = unsafe { App::with_channels(null_mut(), tx, channel().1) };
+        app.scale = 1.5;
+        app.view.state = Some(device::sample().panel());
+        app.view.page = page;
+        app.layout = Layout::new(&app.view, 0, false, 0);
+        (app, jobs)
+    }
+
+    fn pointer(app: &mut App, message: u32, x: f32, y: f32) {
+        let px = |v: f32| (v * app.scale).round() as isize;
+        let m = MSG {
+            message,
+            lParam: px(x) | (px(y - app.scroll) << 16),
+            ..unsafe { zeroed() }
+        };
+        unsafe { app.event(m, 0) }
+    }
+
+    #[test]
+    fn one_click_sends_one_revision_checked_edit() {
+        for page in 0..=3 {
+            let (sample, _) = panel(page);
+            let revision = sample.view.state.unwrap().revision;
+            let mut tested = 0;
+            for item in &sample.layout.items {
+                let Action::Change(edit) = &item.action else {
+                    continue;
+                };
+                if item.kind == 6 {
+                    continue;
+                }
+                let (mut app, jobs) = panel(page);
+                let x = item.x + item.w / 2.;
+                let y = item.y + item.h / 2.;
+                pointer(&mut app, WM_LBUTTONDOWN, x, y);
+                assert!(jobs.try_recv().is_err());
+                pointer(&mut app, WM_LBUTTONUP, x, y);
+                assert!(
+                    matches!(jobs.try_recv(), Ok(Job::Edit(r, e)) if r == revision && e == *edit)
+                );
+                assert!(app.writing);
+                pointer(&mut app, WM_LBUTTONDOWN, x, y);
+                pointer(&mut app, WM_LBUTTONUP, x, y);
+                assert!(jobs.try_recv().is_err() && app.queued.is_none());
+                tested += 1;
+            }
+            assert!(tested > 0);
+        }
+    }
+
+    #[test]
+    fn dpi_track_requires_press_and_release_on_track() {
+        let (mut app, jobs) = panel(3);
+        let it = app.layout.items.iter().find(|it| it.kind == 6).unwrap();
+        let y = it.y + 18.;
+        let label = it.x + 165.;
+        let track = it.x + 10.;
+        for (start, end) in [(label, track), (track, label), (label, label)] {
+            pointer(&mut app, WM_LBUTTONDOWN, start, y);
+            pointer(&mut app, WM_LBUTTONUP, end, y);
+            assert!(jobs.try_recv().is_err());
+        }
+        pointer(&mut app, WM_LBUTTONDOWN, track, y);
+        pointer(&mut app, WM_LBUTTONUP, track, y);
+        assert!(matches!(
+            jobs.try_recv(),
+            Ok(Job::Edit(_, Edit::LevelDpi(0, 200)))
+        ));
+    }
+
     #[test]
     fn privacy() {
         assert_eq!(

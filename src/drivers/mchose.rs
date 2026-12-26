@@ -145,7 +145,11 @@ impl super::Driver for A7 {
     }
     fn execute(&self, job: &Job, original: &mut Option<u8>) -> Result<super::State> {
         use super::Revision::A7 as Token;
-        let mut m = Mouse::open(!matches!(job, Job::Battery))?;
+        let mut m = if matches!(job, Job::Edit(..) | Job::Restore(..)) {
+            retry_read(|| Mouse::open(true))?
+        } else {
+            Mouse::open(!matches!(job, Job::Battery))?
+        };
         match job {
             Job::Battery | Job::Read | Job::Scan => {}
             Job::Save(Token(d)) => {
@@ -190,6 +194,16 @@ pub struct Mouse {
     _bus: Bus,
 }
 const WAKE: &str = "Wake mouse and refresh";
+// Only retry a timed-out read. Never replay a configuration command.
+fn retry_read<T>(mut read: impl FnMut() -> Result<T>) -> Result<T> {
+    match read() {
+        Err(WAKE) => {
+            sleep(Duration::from_millis(150));
+            read()
+        }
+        result => result,
+    }
+}
 impl Mouse {
     pub fn open(full: bool) -> Result<Self> {
         let mut m = Self::connect()?;
@@ -317,14 +331,14 @@ impl Mouse {
         if !self.state.supported() {
             return Err("Firmware is read-only");
         }
-        if before != self.state.d || self.read(103)? != before {
+        if before != self.state.d || retry_read(|| self.read(103))? != before {
             return Err("State changed. Refresh first.");
         }
         if d == before {
             return Ok(());
         }
         self.save(false)?;
-        if self.read(6)?[..8] != ID || self.read(103)? != before {
+        if retry_read(|| self.read(6))?[..8] != ID || retry_read(|| self.read(103))? != before {
             return Err("State changed. Refresh first.");
         }
         match e {
@@ -494,6 +508,38 @@ pub(crate) fn sample() -> State {
 mod tests {
     use super::*;
     use Edit::*;
+    #[test]
+    fn retry_only_one_missed_read() {
+        for (first, expected, calls) in [
+            (Ok(1), Ok(1), 1),
+            (Err("Device changed"), Err("Device changed"), 1),
+            (Err(WAKE), Ok(2), 2),
+        ] {
+            let mut n = 0;
+            assert_eq!(
+                retry_read(|| {
+                    n += 1;
+                    if n == 1 {
+                        first
+                    } else {
+                        Ok(2)
+                    }
+                }),
+                expected
+            );
+            assert_eq!(n, calls);
+        }
+        let mut n = 0;
+        assert_eq!(
+            retry_read(|| {
+                n += 1;
+                Err::<(), _>(WAKE)
+            }),
+            Err(WAKE)
+        );
+        assert_eq!(n, 2);
+    }
+
     #[test]
     fn six_levels() {
         let mut d = sample().d;

@@ -41,3 +41,9 @@ For multi-mouse validation, compare percentages to the vendor utility with each 
 39 automated tests passed. New synthetic cases exercise HID collection routing, Pulsar and XM2we checksums, battery-only polling, HyperX settings reports, Finalmouse status bursts, ZOWIE voltage estimates and Endgame Gear 4K profile decoding. These are simulated replies. None of the five new families was physically available.
 
 On the A7 V2 Ultra+, the scanner and encrypted backup passed, all 15 temporary settings trials were restored byte for byte, and four panel cycles passed. A post-restart read matched the encrypted backup. This local build has not undergone a fresh Windows runner test.
+
+## Immediate-apply follow-up
+
+A local Windows harness sent press and release events through an isolated panel using the A7 receiver. It compared the panel result with an independent device read and restored the original 63 bytes after each trial. The 42 passing cases covered alternate polling presets, all three filters, mode, lift-off, sleep, debounce, level counts, stage selection on both pages, DPI steps and track, both side buttons (reset, letter and modified function key) and both alternate profiles. One stage change timed out on the first attempt. The original state was verified before repeating it successfully. A press starting on the DPI number and ending on the track also left the settings unchanged.
+
+The 42 automated tests run without hardware. They include single-click dispatch, duplicate input during writes, DPI label boundaries and a bounded retry for timed-out reads. Live results verify configuration readback only. They do not measure USB frequency, tracking, sleep timing or emitted shortcuts.
