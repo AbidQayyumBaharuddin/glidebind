@@ -6,11 +6,29 @@
 
 Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from the Windows system tray. GlideBind runs as one native executable. Open the panel when you need it and press **Esc** to put it away.
 
-[Get started](#get-started) · [Controls](#controls) · [Backups and recovery](docs/guide.md#recovery) · [Build](#build) · [Testing](TESTING.md)
+[Help test a mouse](#help-test-a-mouse) · [Get started](#get-started) · [Controls](#controls) · [Backups and recovery](docs/guide.md#recovery) · [Build](#build) · [Testing](TESTING.md)
+
+## Help test a mouse
+
+Have a Logitech, Razer or another MCHOSE mouse? A missing device is useful evidence too. During the private preview, only people with repository access can submit reports. Choose **Issues → New issue** and use one report per model and connection.
+
+| What you checked | Where to report |
+| --- | --- |
+| Whether GlideBind finds and names your mouse, including missing or incorrect matches | [Mouse compatibility report](.github/ISSUE_TEMPLATE/compatibility.yml) |
+| Whether the readings agree with your vendor app, including partial results | [Read-only test results](.github/ISSUE_TEMPLATE/validation.yml) |
+
+1. Use a trusted preview build or [build locally](#build). Keep the mouse awake and use one connection throughout. Leave settings and profiles unchanged.
+2. For a readings check, note the battery, active DPI and configured polling rate in the vendor app. Close that app before opening GlideBind.
+3. Open **Devices** and select **Scan again**. Record the mouse row, including its status. Use the row for this mouse, not the A7 tray percentage. Repeat the scan once. Skip **Apply**, restore and automatic profile rules.
+4. Report each pair in vendor / GlideBind order, for example **1600 / 1600 DPI**. Mark missing values **unavailable** and skipped checks **untested**. A rate in Hz is the configured value, not measured throughput.
+
+**Protect your privacy.** Reports may become public later. Share only the relevant short VID/PID if available. Omit serials, paths, personal details, screenshots, logs, profile exports and backups. [Report security concerns privately](SECURITY.md).
+
+A matching reading helps validate that specific model, firmware and connection. It does not unlock settings changes. [See model coverage and limits](docs/compatibility.md).
 
 ## Get started
 
-**Check your hardware first.** Only one A7 V2 Ultra+ has been tested, using its stock 2.4 GHz receiver and mouse firmware 5.46.2.4. Other models have at most read-only detection. Bluetooth configuration, wired configuration, docks and firmware updates remain unsupported. [See the exact compatibility checks](docs/guide.md#compatibility-and-precautions).
+**Check your hardware first.** Only one A7 V2 Ultra+ has been tested, using its stock 2.4 GHz receiver and mouse firmware 5.46.2.4. Other models are limited to detection or experimental read-only queries. Bluetooth configuration, wired configuration, docks and firmware updates remain unsupported. [See the exact compatibility checks](docs/guide.md#compatibility-and-precautions).
 
 1. Export each onboard profile from M HUB as a fallback. Close M HUB and any earlier GlideBind or M-Helper instance.
 2. Extract the Windows x64 build from a successful **Rust Windows build** in GitHub Actions, or [build locally](#build). Put the folder where you intend to keep it.

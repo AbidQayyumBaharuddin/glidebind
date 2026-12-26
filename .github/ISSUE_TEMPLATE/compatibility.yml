@@ -1,0 +1,90 @@
+name: "Mouse compatibility report"
+description: "Report a detected, missing or misidentified mouse."
+title: "[Compatibility] "
+body:
+  - type: "markdown"
+    attributes:
+      value: "Add the model and connection to the title. Use one connection per report. Follow the read-only steps in the README. Keep
+        settings unchanged. Share plain text only. Reports may become public later."
+  - type: "input"
+    id: "model"
+    attributes:
+      label: "Mouse model"
+      description: "Brand, full model and hardware revision if known."
+    validations:
+      required: true
+  - type: "dropdown"
+    id: "transport"
+    attributes:
+      label: "Connection"
+      description: "Choose the connection used for this scan."
+      options:
+        - "USB cable"
+        - "Stock wireless receiver"
+        - "Other wireless receiver"
+        - "Bluetooth"
+        - "Other or unknown"
+    validations:
+      required: true
+  - type: "input"
+    id: "versions"
+    attributes:
+      label: "Software versions"
+      description: "GlideBind version or commit and Windows version."
+    validations:
+      required: true
+  - type: "input"
+    id: "hardware"
+    attributes:
+      label: "Hardware details"
+      description: "Receiver model and mouse or receiver firmware if known."
+    validations:
+      required: false
+  - type: "dropdown"
+    id: "status"
+    attributes:
+      label: "Devices result"
+      description: "Select the label shown after Scan again."
+      options:
+        - "Supported"
+        - "Read only"
+        - "Unverified"
+        - "Unsupported"
+        - "Mouse missing"
+        - "Scan failed"
+    validations:
+      required: true
+  - type: "input"
+    id: "identity"
+    attributes:
+      label: "Detected name and VID/PID"
+      description: "Copy only this mouse’s display name and short code like 046D:C094. Leave blank if missing."
+    validations:
+      required: false
+  - type: "dropdown"
+    id: "result"
+    attributes:
+      label: "Identification"
+      description: "How closely does the result match your hardware?"
+      options:
+        - "Correct model"
+        - "Incorrect model"
+        - "Receiver or generic interface only"
+        - "No result"
+        - "Unsure"
+    validations:
+      required: true
+  - type: "textarea"
+    id: "notes"
+    attributes:
+      label: "Observations"
+      description: "Optional. Describe any mismatch, missing reading or change after waking the mouse. Do
+        not attach files."
+  - type: "checkboxes"
+    id: "privacy"
+    attributes:
+      label: "Privacy check"
+      options:
+        - label: "I omitted serial numbers, full device paths, account details, logs, screenshots, exports and
+            backups."
+          required: true
