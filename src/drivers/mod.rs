@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Drivers own all vendor traffic. Discovery never grants write access.
+pub mod catalog;
 pub mod mchose;
 use crate::platform;
+use catalog::{Inventory, Row};
 use std::path::PathBuf;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
@@ -75,7 +77,6 @@ impl State {
         self.writable
     }
 }
-use std::collections::BTreeSet;
 
 pub trait Driver: Sync {
     fn receiver(&self) -> &'static str;
@@ -125,36 +126,50 @@ pub fn execute(job: &Job, original: &mut Option<u8>) -> Result<State> {
     choose(REGISTRY, &paths)?.execute(job, original)
 }
 
-fn classify(mut ids: BTreeSet<String>, verified: Option<&State>) -> Vec<(String, String)> {
+fn classify(mut ids: Inventory, verified: Option<&State>, paired: Option<Row>) -> Vec<Row> {
     let mut rows = vec![];
     for driver in REGISTRY {
-        let seen = ids.remove(driver.receiver());
-        if let Some(state) =
+        let seen = ids.remove(driver.receiver()).is_some();
+        if let Some(s) =
             verified.filter(|s| driver.model() == s.model && driver.receiver() == s.receiver)
         {
-            rows.push((
-                driver.model().into(),
-                if state.supported() {
+            let [a, b, c, d] = s.firmware;
+            rows.push(Row::new(
+                driver.model(),
+                format!(
+                    "{}   ·   FW {a}.{b}.{c}.{d}   ·   {}%",
+                    s.receiver, s.battery
+                ),
+                if s.supported() {
                     "Supported"
                 } else {
                     "Read only"
-                }
-                .into(),
+                },
             ));
-        } else if seen {
-            rows.push((
-                format!("Receiver {}", driver.receiver()),
-                "Unverified".into(),
-            ));
+        } else if seen && paired.is_none() {
+            rows.push(Row::new("MCHOSE receiver", driver.receiver(), "Unverified"));
         }
     }
-    rows.extend(ids.into_iter().map(|id| (id, "Unsupported".into())));
+    if verified.is_none() {
+        rows.extend(paired);
+    }
+    rows.extend(
+        ids.into_iter()
+            .map(|(id, caps)| catalog::passive(&id, caps)),
+    );
     rows
 }
-pub fn scan(verified: Option<&State>) -> Vec<(String, String)> {
+pub fn scan(verified: Option<&State>) -> Vec<Row> {
     match platform::mouse_ids() {
-        Some(ids) => classify(ids, verified),
-        None => vec![("Windows device list".into(), "Scan failed".into())],
+        Some(ids) => {
+            let paired = if verified.is_none() && ids.contains_key("3837:100B") {
+                mchose::Mouse::paired_status()
+            } else {
+                None
+            };
+            classify(ids, verified, paired)
+        }
+        None => vec![Row::new("Windows device list", "Try again", "Scan failed")],
     }
 }
 
@@ -162,15 +177,41 @@ pub fn scan(verified: Option<&State>) -> Vec<(String, String)> {
 mod tests {
     use super::*;
     #[test]
+    fn mixed_inventory_keeps_a_single_write_target() {
+        let ids = ["3837:100B", "046D:C08B", "1532:00C0", "3837:4015"];
+        let paths: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                format!("#vid_{}&pid_{}&mi_02&col02#", &id[..4], &id[5..]).to_ascii_lowercase()
+            })
+            .collect();
+        assert_eq!(choose(REGISTRY, &paths).unwrap().receiver(), "3837:100B");
+        assert!(choose(REGISTRY, &paths[1..]).is_err());
+        let inventory: Inventory = ids
+            .iter()
+            .map(|id| (id.to_string(), Default::default()))
+            .collect();
+        let rows = classify(inventory.clone(), Some(&mchose::sample().panel()), None);
+        assert_eq!(rows.iter().filter(|r| r.status == "Supported").count(), 1);
+        assert_eq!(rows.iter().filter(|r| r.status == "Read only").count(), 3);
+        let sibling = catalog::paired(&[55, 56, 24, 64, 1, 2, 3, 4, 0, 78, 0]).unwrap();
+        let rows = classify(inventory, None, Some(sibling));
+        assert_eq!(rows.len(), 4);
+        assert!(rows.iter().all(|r| r.status == "Read only"));
+    }
+    #[test]
     fn policy() {
-        let ids = BTreeSet::from(["3837:100B".into(), "FFFF:0022".into()]);
+        let ids = Inventory::from([
+            ("3837:100B".into(), Default::default()),
+            ("FFFF:0022".into(), Default::default()),
+        ]);
         let mut s = mchose::sample().panel();
-        assert_eq!(classify(ids.clone(), None)[0].1, "Unverified");
-        assert_eq!(classify(ids.clone(), Some(&s))[0].1, "Supported");
+        assert_eq!(classify(ids.clone(), None, None)[0].status, "Unverified");
+        assert_eq!(classify(ids.clone(), Some(&s), None)[0].status, "Supported");
         s.writable = false;
-        let rows = classify(ids, Some(&s));
-        assert_eq!(rows[0].1, "Read only");
-        assert_eq!(rows[1].1, "Unsupported");
+        let rows = classify(ids, Some(&s), None);
+        assert_eq!(rows[0].status, "Read only");
+        assert_eq!(rows[1].status, "Unsupported");
     }
     #[test]
     fn reject_ambiguous_or_unrelated_interfaces() {

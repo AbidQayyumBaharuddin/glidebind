@@ -192,6 +192,19 @@ pub struct Mouse {
 const WAKE: &str = "Wake mouse and refresh";
 impl Mouse {
     pub fn open(full: bool) -> Result<Self> {
+        let mut m = Self::connect()?;
+        m.state.info = m.read(6)?;
+        if full {
+            m.state.d = m.read(103)?;
+        }
+        Ok(m)
+    }
+    pub(super) fn paired_status() -> Option<super::catalog::Row> {
+        let m = Self::connect().ok()?;
+        let info = m.read_report(6, true).ok()?;
+        super::catalog::paired(&info)
+    }
+    fn connect() -> Result<Self> {
         unsafe {
             let gate = CreateMutexW(null(), 0, windows_sys::core::w!("Local\\MHelperA7Bus"));
             if gate.is_null() {
@@ -224,7 +237,7 @@ impl Mouse {
             if file == INVALID_HANDLE_VALUE {
                 return Err("Receiver busy");
             }
-            let mut m = Self {
+            let m = Self {
                 h: Owned(file),
                 path,
                 state: State {
@@ -233,10 +246,6 @@ impl Mouse {
                 },
                 _bus: bus,
             };
-            m.state.info = m.read(6)?;
-            if full {
-                m.state.d = m.read(103)?;
-            }
             Ok(m)
         }
     }
@@ -253,6 +262,12 @@ impl Mouse {
         Ok(())
     }
     fn read(&self, cmd: u8) -> Result<Data> {
+        self.read_report(cmd, false)
+    }
+    fn read_report(&self, cmd: u8, discovery: bool) -> Result<Data> {
+        if discovery && cmd != 6 {
+            return Err("Identity only");
+        }
         let mut last: Option<Data> = None;
         let size = if cmd == 6 { 11 } else { 63 };
         for i in 0..24 {
@@ -268,13 +283,16 @@ impl Mouse {
             }
             let d: Data = std::array::from_fn(|i| !b[i + 2]);
             if if cmd == 6 {
-                d[..4] != ID[..4] || d[9] > 100
+                d[..2] != ID[..2] || d[9] > 100
             } else {
                 !valid(&d)
             } {
                 continue;
             }
             if last.is_some_and(|x| x[..size] == d[..size]) {
+                if cmd == 6 && !discovery && d[..4] != ID[..4] {
+                    return Err("Read only. Open Devices");
+                }
                 return Ok(d);
             }
             last = Some(d);

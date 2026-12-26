@@ -1,3 +1,9 @@
+# 0.5.1-alpha
+
+- Added 45 read-only hardware ID entries across MCHOSE, Logitech and Razer. Only the verified A7 receiver and firmware allow writes.
+- Added Windows-reported button counts and horizontal scrolling, plus identity and battery readout for matching MCHOSE V2 receiver responses.
+- Distinguish an unverified vendor or receiver from a supported device.
+
 # 0.5.0-alpha
 
 - Condensed the overview into a profile strip, DPI and polling selectors, sensor tiles and three navigation shortcuts.

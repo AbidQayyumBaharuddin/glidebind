@@ -25,7 +25,7 @@ use Action::{Change, Page};
 pub struct View {
     pub state: Option<State>,
     pub note: String,
-    pub devices: Vec<(String, String)>,
+    pub devices: Vec<crate::drivers::catalog::Row>,
     pub page: u8,
     pub pending: Option<(Edit, String)>,
     pub side: u8,
@@ -227,23 +227,13 @@ impl Layout {
             if v.devices.is_empty() && v.note != "Scanning..." {
                 l.text("No identifiable mouse interfaces", "", 22., 7);
             }
-            for (name, policy) in &v.devices {
+            for row in &v.devices {
                 l.h += 8.;
-                l.text(name, policy, 44., 8);
+                l.text(&format!("{}\n{}", row.name, row.detail), row.status, 58., 8);
             }
             l.h += 14.;
-            l.text(
-                "Only mouse hardware IDs are listed. No serials.",
-                "",
-                18.,
-                7,
-            );
-            l.text(
-                "Unknown devices receive no configuration commands.",
-                "",
-                18.,
-                7,
-            );
+            l.text("Button counts come from Windows. No serials.", "", 18., 7);
+            l.text("Read only means settings cannot be changed.", "", 18., 7);
             l.h += 10.;
             l.row(2);
             l.btn("Scan again", false, Page(4));
@@ -495,7 +485,11 @@ mod tests {
             let v = View {
                 state,
                 page: 4,
-                devices: vec![("1234:5678".into(), "Unsupported".into())],
+                devices: vec![crate::drivers::catalog::Row::new(
+                    "Mouse",
+                    "1234:5678",
+                    "Unsupported",
+                )],
                 ..View::default()
             };
             let l = Layout::new(&v, 0, false, 0);

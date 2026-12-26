@@ -16,7 +16,7 @@ Compare working set and private bytes separately after several reopenings. The t
 
 ## Compatibility and precautions
 
-Only one A7 V2 Ultra+ has been tested. Configuration requires the stock 3837:100B receiver, interface 02, collection 02, mouse ID 3837:4021 and mouse firmware 5.46.2.4. A shared receiver ID alone is insufficient. Other mouse firmware is read-only when replies are compatible. USB cable configuration, Bluetooth, other models, docks and firmware updates are unsupported.
+Only one A7 V2 Ultra+ has been tested. Configuration requires the stock 3837:100B receiver, interface 02, collection 02, mouse ID 3837:4021 and mouse firmware 5.46.2.4. A shared receiver ID alone is insufficient. Other mouse firmware is read-only when replies are compatible. USB cable configuration, Bluetooth configuration, configuration of other models, docks and firmware updates are unsupported.
 
 Export each profile from M HUB as an independent fallback and close it before editing. Connect only one receiver. Applying settings changes persistent device state. Wait for verification before disconnecting. If the mouse sleeps, wake it and refresh. An unconfirmed operation could have reached the mouse.
 
@@ -38,12 +38,12 @@ Open **Devices** from the overview or offline panel. **Scan again** refreshes th
 | Result | Meaning |
 | --- | --- |
 | Supported | The driver verified a known mouse, receiver interface, firmware and readable profile. |
-| Read only | The model responded but firmware is outside the write allowlist. |
-| Unverified | A known receiver ID was found without a verified mouse. Wake it, check for duplicate receivers and scan again. |
+| Read only | A catalogue ID matched or firmware is outside the write allowlist. No settings changes. |
+| Unverified | A vendor or receiver matched but the model could not be identified. Wake it, check for duplicate receivers and scan again. |
 | Unsupported | No driver recognises this mouse ID. |
 | Scan failed | Windows could not return the device list. Retry after plugging devices in. |
 
-A scan does not modify profiles. Diagnostics are a separate preview. Review identifiers before sharing anything.
+See the [compatibility list](compatibility.md) for IDs and read-only data. A scan does not modify profiles. Diagnostics are a separate preview. Review identifiers before sharing anything.
 
 ## DPI editor
 

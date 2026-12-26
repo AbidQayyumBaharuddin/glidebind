@@ -355,6 +355,9 @@ pub fn device_id(path: &str) -> Option<String> {
     let (_, tail) = p.split_once("VID_")?;
     let (v, p) = tail.split_once("&PID_")?;
     let product = p.get(..4)?;
+    if !matches!(p.as_bytes().get(4), None | Some(b'&' | b'#' | 0)) {
+        return None;
+    }
     (v.len() == 4
         && v.bytes()
             .chain(product.bytes())
@@ -371,7 +374,7 @@ pub unsafe fn report(state: Option<crate::drivers::State>) -> String {
     }
     let ids = mouse_ids().unwrap_or_default();
     text += "\r\nMouse interfaces (VID:PID only): ";
-    text += &ids.into_iter().collect::<Vec<_>>().join(", ");
+    text += &ids.into_keys().collect::<Vec<_>>().join(", ");
     text
 }
 fn copy(dst: &mut [u16], s: &str) {
@@ -510,14 +513,14 @@ pub unsafe fn remove(h: HWND) {
     );
 }
 
-pub fn mouse_ids() -> Option<std::collections::BTreeSet<String>> {
+pub fn mouse_ids() -> Option<crate::drivers::catalog::Inventory> {
     unsafe {
         let mut n = 0;
         let size = size_of::<RAWINPUTDEVICELIST>() as u32;
         if GetRawInputDeviceList(null_mut(), &mut n, size) == u32::MAX || n >= 4096 {
             return None;
         }
-        let mut ids = std::collections::BTreeSet::new();
+        let mut ids = crate::drivers::catalog::Inventory::new();
         if n > 0 && n < 4096 {
             let mut list = vec![zeroed::<RAWINPUTDEVICELIST>(); n as usize];
             let count = GetRawInputDeviceList(list.as_mut_ptr(), &mut n, size);
@@ -535,7 +538,22 @@ pub fn mouse_ids() -> Option<std::collections::BTreeSet<String>> {
                 ) != u32::MAX
                 {
                     if let Some(id) = device_id(&String::from_utf16_lossy(&buf)) {
-                        ids.insert(id);
+                        let entry = ids.entry(id).or_default();
+                        let mut bytes = size_of::<RID_DEVICE_INFO>() as u32;
+                        let mut info: RID_DEVICE_INFO = zeroed();
+                        info.cbSize = bytes;
+                        if GetRawInputDeviceInfoW(
+                            d.hDevice,
+                            RIDI_DEVICEINFO,
+                            (&mut info as *mut RID_DEVICE_INFO).cast(),
+                            &mut bytes,
+                        ) == size_of::<RID_DEVICE_INFO>() as u32
+                            && info.dwType == RIM_TYPEMOUSE
+                        {
+                            let mouse = info.Anonymous.mouse;
+                            entry.buttons = entry.buttons.max(mouse.dwNumberOfButtons);
+                            entry.horizontal |= mouse.fHasHorizontalWheel != 0;
+                        }
                     }
                 }
             }

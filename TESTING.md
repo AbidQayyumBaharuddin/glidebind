@@ -15,3 +15,7 @@ The synthetic tests exercise each stage, invalid edits, count reduction, track c
 ## 0.5.0-alpha
 
 Tested scanner classification, ambiguous and unknown interfaces, read-only controls, scanner actions and non-overlapping overview targets at all six stage counts. On one A7, readback covered DPI, count, stage, polling, all three sensor filters, mode, lift-off, debounce, sleep, both side buttons and switching to both other slots. All 63 original profile bytes were compared after each trial. A stage check initially failed and a later read timed out. With the mouse awake, both alternate stage checks passed. A missing or stale post-write response now gets one identity check and reread without resending the write.
+
+## 0.5.1-alpha
+
+Every catalogue ID was tested for exclusion from the command registry. Synthetic tests cover mixed devices, receiver ambiguity, malformed IDs and V2 identity parsing. On one A7 V2 Ultra+ the scanner returned the expected model, firmware, battery and Windows button information. The receiver identity-only path was checked separately. Fifteen temporary settings trials covered DPI value, count, rate, three filters, mode, lift-off, debounce, sleep, stage, both side buttons and both alternate profile slots. The original 63 bytes were verified after each trial and again against the pre-test backup after restart. Other models remain untested on hardware.

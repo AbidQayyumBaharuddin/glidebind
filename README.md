@@ -10,7 +10,7 @@ Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from t
 
 ## Get started
 
-**Check your hardware first.** Only one A7 V2 Ultra+ has been tested, using its stock 2.4 GHz receiver and mouse firmware 5.46.2.4. Other models, Bluetooth, wired configuration, docks and firmware updates are unsupported. [See the exact compatibility checks](docs/guide.md#compatibility-and-precautions).
+**Check your hardware first.** Only one A7 V2 Ultra+ has been tested, using its stock 2.4 GHz receiver and mouse firmware 5.46.2.4. Other models have at most read-only detection. Bluetooth configuration, wired configuration, docks and firmware updates remain unsupported. [See the exact compatibility checks](docs/guide.md#compatibility-and-precautions).
 
 1. Export each onboard profile from M HUB as a fallback. Close M HUB and any earlier GlideBind or M-Helper instance.
 2. Extract the Windows x64 build from a successful **Rust Windows build** in GitHub Actions, or [build locally](#build). Put the folder where you intend to keep it.
@@ -37,11 +37,11 @@ Hover or tab to a setting for a hint in the status line. Use **DPI**, **Buttons*
 
 ### Check compatibility
 
-Open **Devices** to scan locally. The scanner lists identifiable Windows mouse interfaces by vendor and product ID. Only a registered driver can verify a receiver and mouse. Unrecognised devices receive no vendor commands. The A7 V2 Ultra+ remains the only configurable model.
+Open **Devices** to scan locally. The scanner recognises selected MCHOSE, Logitech and Razer IDs. It shows Windows button counts and horizontal scroll support when reported. Shared receivers may hide a model. Only a registered driver can verify a receiver and mouse. Unrecognised devices receive no vendor commands. The A7 V2 Ultra+ remains the only configurable model.
 
-<img src="docs/images/scanner.png" width="390" alt="Local scanner with a supported A7 and an unsupported sample hardware ID">
+<img src="docs/images/scanner.png" width="390" alt="Local scanner with a supported A7 and simulated read-only Logitech, Razer and MCHOSE devices">
 
-[Scan results and privacy](docs/guide.md#devices) · [Driver architecture](docs/drivers.md)
+[Model list and limits](docs/compatibility.md) · [Scan results and privacy](docs/guide.md#devices) · [Driver architecture](docs/drivers.md)
 
 ### Edit DPI levels
 

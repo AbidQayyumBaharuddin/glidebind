@@ -300,10 +300,26 @@ impl Renderer {
                 }
                 8 => {
                     c.tile(r, if s.light { 0x80ffffff } else { 0x18ffffff }, 0, scale);
-                    c.text(rect(r.X + 10., y, 24., 44.), "\u{e962}", fg, 16., false, 1);
-                    c.text(rect(r.X + 40., y, 185., 44.), &item.text, fg, 13., true, 0);
                     c.text(
-                        rect(r.X + 218., y, 108., 44.),
+                        rect(r.X + 10., y, 24., r.Height),
+                        "\u{e962}",
+                        fg,
+                        16.,
+                        false,
+                        1,
+                    );
+                    let (name, detail) = item.text.split_once('\n').unwrap_or((&item.text, ""));
+                    c.text(rect(r.X + 40., y + 6., 205., 23.), name, fg, 13., true, 0);
+                    c.text(
+                        rect(r.X + 40., y + 29., 288., 21.),
+                        detail,
+                        dim,
+                        11.,
+                        false,
+                        0,
+                    );
+                    c.text(
+                        rect(r.X + 244., y + 6., 84., 23.),
                         &item.right,
                         dim,
                         12.,

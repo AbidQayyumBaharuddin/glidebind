@@ -39,7 +39,7 @@ const RESTORE_ICON: u32 = WM_APP + 21;
 const CALLBACK: u32 = WM_APP + 1;
 const CLASS: *const u16 = w!("GlideBindRust");
 struct Reply {
-    devices: Option<Vec<(String, String)>>,
+    devices: Option<Vec<drivers::catalog::Row>>,
     job: Job,
     result: drivers::Result<State>,
     original: Option<u8>,
@@ -892,6 +892,7 @@ mod tests {
             Some("DEAD:BEEF".into())
         );
         assert_eq!(device_id("VID_ABQX&PID_4567"), None);
+        assert_eq!(device_id("VID_046D&PID_C08B9"), None);
     }
     #[test]
     fn warning_hysteresis() {
