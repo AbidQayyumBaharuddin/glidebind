@@ -23,7 +23,9 @@ Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from t
 
 ## Help test a mouse
 
-Have a Logitech, Razer or another MCHOSE mouse? A missing device is useful evidence too. Choose **Issues → New issue** and use one report per model and connection.
+**Development builds** add detection for selected SteelSeries, ATK, VXE, VGN and Attack Shark interfaces. These entries use Windows information only and are absent from the v0.6.1-alpha download. [Check the model list](docs/compatibility.md#fps-mouse-discovery-development-build).
+
+Have a mouse to test? A missing device is useful evidence too. Choose **Issues → New issue** and use one report per model and connection.
 
 | What you checked | Where to report |
 | --- | --- |

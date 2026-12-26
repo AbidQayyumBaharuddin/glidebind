@@ -247,3 +247,10 @@ fn exact_ids_only() {
         assert!(!eligible(id))
     }
 }
+
+#[test]
+fn fps_discovery_never_sends_vendor_queries() {
+    for (id, _) in catalog::FPS {
+        assert!(!eligible(id), "{id}");
+    }
+}

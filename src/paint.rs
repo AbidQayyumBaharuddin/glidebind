@@ -369,7 +369,14 @@ impl Renderer {
                         1,
                     );
                     let (name, detail) = item.text.split_once('\n').unwrap_or((&item.text, ""));
-                    c.text(rect(r.X + 40., y + 6., 205., 23.), name, fg, 13., true, 0);
+                    c.text(
+                        rect(r.X + 40., y + 6., 212., 23.),
+                        name,
+                        fg,
+                        if name.chars().count() > 27 { 11.5 } else { 13. },
+                        true,
+                        0,
+                    );
                     for (i, line) in detail.lines().enumerate() {
                         c.text(
                             rect(r.X + 40., y + 29. + i as f32 * 22., 288., 21.),
