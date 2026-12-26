@@ -1,3 +1,9 @@
+# 0.6.1-alpha
+
+- Pick an accent from 24 swatches or tune RGB with the mouse or arrow keys. Preview the hex value and contrast in light and dark mode before saving.
+- Added compatibility and validation forms for read-only hardware testing.
+- Verify the packaged build on a separate Windows runner before preparing a draft release.
+
 # 0.6.0-alpha
 
 - Added experimental on-demand Logitech HID++ and Razer readings to Devices. Battery, active DPI and polling rate appear independently when available.

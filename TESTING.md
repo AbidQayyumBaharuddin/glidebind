@@ -25,3 +25,7 @@ Every catalogue ID was tested for exclusion from the command registry. Synthetic
 23 tests passed. Synthetic exchanges cover HID++ feature lookup, mouse type, legacy and extended readings, malformed replies, Razer transaction and checksum checks and both rate formats. No Logitech or Razer hardware was available. Validate Windows collection access and compare each reading with the vendor app on the same connection before claiming model support.
 
 The A7 V2 Ultra+ passed all 15 trials described above. One filter trial returned a wake prompt. Restoration was verified before retrying successfully. Four panel cycles passed, and the final profile matched the encrypted backup byte for byte after restart.
+
+## 0.6.1-alpha
+
+The clean-package job uses a separate Windows Server 2022 runner with no checkout. It verifies the archive checksum and contents, starts the extracted executable in tray mode, opens the panel via a second launch, hides and reopens it, and checks graceful exit. This covers the portable package without hardware. Windows 11 shell integration, SmartScreen and sign-in behaviour still need desktop checks.

@@ -39,8 +39,70 @@ jobs:
           name: GlideBind-Rust-Windows-x64
           path: packages/
           if-no-files-found: error
-  release:
+  clean-package:
     needs: windows
+    runs-on: windows-2022
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GlideBind-Rust-Windows-x64
+      - name: Check portable package on a fresh Windows runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = @(Get-ChildItem -File -Filter 'GlideBind-v*-win-x64.zip')
+          if ($zip.Count -ne 1) { throw 'Expected one package' }
+          $sum = (Get-FileHash $zip[0].FullName -Algorithm SHA256).Hash
+          if ((Get-Content SHA256SUMS -Raw).Trim() -ne "$sum  $($zip[0].Name)") { throw 'Checksum mismatch' }
+          Expand-Archive $zip[0].FullName 'Portable app'
+          Set-Location 'Portable app'
+          foreach ($file in 'GlideBind.exe','LICENSE','README.md','SECURITY.md','source.zip','docs/images/picker.png') {
+            if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
+          }
+          Expand-Archive source.zip source
+          if (!(Test-Path source/src/main.rs)) { throw 'Missing Rust source' }
+          if (Test-Path HKCU:\Software\GlideBind) { throw 'Expected a new user profile' }
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class Panel {
+            [DllImport("user32.dll")] public static extern IntPtr FindWindow(string cls,string title);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h,out int id);
+          }
+          '@
+          $exe = (Resolve-Path GlideBind.exe).Path
+          $app = Start-Process $exe -ArgumentList '--tray' -WindowStyle Hidden -PassThru
+          function Wait-PanelState([bool]$visible) {
+            for ($i=0; $i -lt 100; $i++) {
+              if ($app.HasExited) { throw 'Unexpected exit' }
+              $h = [Panel]::FindWindow('GlideBindRust','GlideBind')
+              $owner = 0
+              [void][Panel]::GetWindowThreadProcessId($h,[ref]$owner)
+              if ($owner -eq $app.Id -and [Panel]::IsWindowVisible($h) -eq $visible) { return $h }
+              Start-Sleep -Milliseconds 100
+            }
+            throw "Panel visibility did not reach $visible"
+          }
+          try {
+            $h = Wait-PanelState $false
+            for ($n=0; $n -lt 2; $n++) {
+              $second = Start-Process $exe -WindowStyle Hidden -PassThru
+              if (!$second.WaitForExit(10000) -or $second.ExitCode -ne 0) { throw 'Second launch failed' }
+              $h = Wait-PanelState $true
+              if (![Panel]::PostMessage($h,16,0,0)) { throw 'Hide failed' }
+              $h = Wait-PanelState $false
+            }
+            if (![Panel]::PostMessage($h,32783,0,0) -or !$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Exit failed' }
+          } finally {
+            if (!$app.HasExited) { $app.Kill() }
+          }
+  release:
+    needs: clean-package
     if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -54,4 +116,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum --check SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "GlideBind $GITHUB_REF_NAME" --notes "Unsigned Windows x64 preview. Only the A7 V2 Ultra+ with the documented receiver and firmware has been tested. Export profiles before use. Matching source and licence included." *.zip SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "GlideBind $GITHUB_REF_NAME" --notes "New accent palette, live preview and RGB sliders. Unsigned Windows x64 preview. Only the A7 V2 Ultra+ with the documented receiver and firmware has been tested. Export profiles before use. Matching source and licence included." *.zip SHA256SUMS
