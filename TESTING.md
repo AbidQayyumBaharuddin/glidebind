@@ -35,3 +35,9 @@ The clean-package job uses a separate Windows Server 2022 runner with no checkou
 Synthetic tests cover report boundaries, getter commands, rejection of invalid levels and checksums, differing USB transports, registry exclusion and tray source selection. Only the A7 was available physically. It passed all 15 temporary edit trials with restoration verified after each trial. Four panel cycles passed and a fresh read matched the encrypted snapshot after restart.
 
 For multi-mouse validation, compare percentages to the vendor utility with each device awake. Select a source under Devices, restart and rescan. Disconnect the selected receiver while idle. Its tray reading should clear after a scan or scheduled check. Reconnect, rescan and return to the A7 default. Identical IDs are grouped. No settings writes are needed.
+
+## 0.8.0-alpha
+
+39 automated tests passed. New synthetic cases exercise HID collection routing, Pulsar and XM2we checksums, battery-only polling, HyperX settings reports, Finalmouse status bursts, ZOWIE voltage estimates and Endgame Gear 4K profile decoding. These are simulated replies. None of the five new families was physically available.
+
+On the A7 V2 Ultra+, the scanner and encrypted backup passed, all 15 temporary settings trials were restored byte for byte, and four panel cycles passed. A post-restart read matched the encrypted backup. This local build has not undergone a fresh Windows runner test.

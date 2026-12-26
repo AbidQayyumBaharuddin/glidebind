@@ -144,6 +144,10 @@ pub(super) const FPS: &[(&str, &str)] = &[
     ("3554:F509", "Pulsar X2 V2 family"),
     ("3367:1960", "Endgame Gear XM2we"),
     ("3367:1961", "Endgame Gear XM2we"),
+    ("3367:1972", "Endgame Gear OP1w 4K"),
+    ("3367:1984", "Endgame Gear OP1w 4K v2"),
+    ("3367:1968", "Endgame Gear XM2w 4K"),
+    ("3367:1982", "Endgame Gear XM2w 4K v2"),
     ("3367:1970", "Endgame Gear 4K receiver"),
     ("361D:0100", "Finalmouse UltralightX"),
     ("361D:0300", "Finalmouse Starlight X"),
@@ -234,7 +238,7 @@ mod tests {
             let path = format!("#vid_{}&pid_{}&mi_02&col02#", &id[..4], &id[5..]).to_lowercase();
             assert!(super::super::choose(super::super::REGISTRY, &[path]).is_err());
         }
-        assert_eq!(seen.len(), 120);
+        assert_eq!(seen.len(), 124);
     }
     #[test]
     fn shared_ids_never_guess_the_paired_mouse() {
