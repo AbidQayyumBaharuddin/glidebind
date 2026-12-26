@@ -24,7 +24,7 @@ Export each profile from M HUB as an independent fallback and close it before ed
 
 The title bar has Refresh, Advanced and Hide to tray (×). In Advanced, the back arrow returns to the overview. Hover or tab to an icon for its label. To quit completely, choose Exit from the tray menu.
 
-- Left-click the battery icon for the overview. Select a setting, review it, then choose Apply or Cancel. Escape, Hide and clicking outside dismiss the panel. Tab, Shift+Tab, Space, Enter and the mouse wheel are supported.
+- Left-click the battery icon for the overview. Selecting a mouse setting applies it immediately. Wait for verification before the next change. Escape, Hide and clicking outside dismiss the panel. Tab, Shift+Tab, Space, Enter and the mouse wheel are supported.
 - Stages 1–6 use red, blue, green, yellow, cyan and purple. Hover for the LED label. Selecting a stage affects both wired and wireless stage fields. Polling values represent requested settings, not measured throughput.
 - Side buttons support A–Z and F1–F12 with Ctrl, Alt and Shift. Reset restores the factory action. Macro assignments are protected.
 - Advanced contains Windows, Light and Dark themes, Windows or custom accent, performance mode, lift-off, active DPI adjustments, sleep, debounce, backup, restore and diagnostics. Transparency follows Windows settings with a solid fallback.
@@ -49,7 +49,7 @@ See the [compatibility list](compatibility.md) for IDs and read-only data. A sca
 
 Open **DPI**. The count controls how many values the physical DPI button cycles through. Reducing the count can move the active stage to the last enabled level. Increasing it reuses stored values. Configure uninitialised levels in M HUB first.
 
-Click a track to preview a change between 200 and 42,000 DPI. Use + and − for exact 50 DPI steps. Selecting a stage and changing its value are separate operations. The editor changes both axes together. Use M HUB for independent X/Y or factory defaults.
+Click a track to set a value between 200 and 42,000 DPI. Use + and − for exact 50 DPI steps. Selecting a stage and changing its value are separate operations. The editor changes both axes together. Use M HUB for independent X/Y or factory defaults.
 
 ## Recovery
 

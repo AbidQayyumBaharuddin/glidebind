@@ -4,8 +4,6 @@ use Edit::*;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Change(Edit),
-    Apply,
-    Cancel,
     Page(u8),
     Refresh,
     Hide,
@@ -35,7 +33,6 @@ pub struct View {
     pub page: u8,
     pub colour: u32,
     pub previous: u8,
-    pub pending: Option<(Edit, String)>,
     pub side: u8,
     pub mods: u8,
     pub functions: bool,
@@ -140,7 +137,7 @@ impl Layout {
         } else {
             None
         };
-        if self.readonly && matches!(action, Change(_) | Action::Restore | Action::Apply) {
+        if self.readonly && matches!(action, Change(_) | Action::Restore) {
             action = Action::None
         }
         let w = 350. / self.n as f32;
@@ -239,7 +236,7 @@ impl Layout {
             _ => v.state.map_or("GlideBind", |s| s.model),
         };
         l.text(title, "", 29., 2);
-        if v.pending.is_none() {
+        {
             let mut icon = |x, name: &str, action| {
                 l.items.push(Item {
                     x,
@@ -521,15 +518,6 @@ impl Layout {
                     }
                 }
             }
-            if let Some((_, question)) = &v.pending {
-                l.h += 14.;
-                l.text("", "", 1., 4);
-                l.h += 10.;
-                l.line(question, "");
-                l.row(2);
-                l.btn("Cancel", false, Action::Cancel);
-                l.btn("Apply", true, Action::Apply)
-            }
         } else {
             l.style(theme, custom, accent);
             l.row(2);
@@ -540,29 +528,6 @@ impl Layout {
         l
     }
 }
-pub fn question(e: &Edit, s: &str) -> String {
-    match e {
-        Button(i, m, k) => format!(
-            "{} {}?",
-            if *i == 3 { "Forward" } else { "Back" },
-            if *k == 0 {
-                "reset".into()
-            } else {
-                prefix(*m) + s
-            }
-        ),
-        Toggle(_) => format!("Toggle {s}?"),
-        Stage(i) => format!("Activate level {} ({})?", i + 1, LED[*i as usize].1),
-        Levels(n) => format!("Use {n} levels? Out-of-range stages move to {n}."),
-        LevelDpi(i, v) => format!("Set level {} to {v} DPI?", i + 1),
-        Dpi(v) => format!("Set {v} DPI?"),
-        Slot(_) => format!("Switch to profile {s}?"),
-        Rate(_) => format!("Set {s} Hz?"),
-        Sleep(_) => format!("Sleep timer: {s}?"),
-        _ => format!("Apply {s}?"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
