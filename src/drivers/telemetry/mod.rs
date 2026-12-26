@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! On-demand snapshots only. No settings, profile or tray dispatch.
+//! Read-only snapshots for Devices and the selected tray source.
+mod fps;
 mod logitech;
 mod razer;
 use super::{catalog, interfaces, platform};
@@ -22,6 +23,7 @@ use windows_sys::Win32::{
 
 #[derive(Default)]
 struct Readings {
+    model: Option<&'static str>,
     battery: Option<String>,
     sensitivity: Option<String>,
     hz: Option<u16>,
@@ -61,7 +63,8 @@ pub(super) fn receiver(id: &str) -> bool {
     )
 }
 fn eligible(id: &str) -> bool {
-    receiver(id)
+    fps::protocol(id).is_some()
+        || receiver(id)
         || catalog::RAZER
             .iter()
             .chain(catalog::LOGITECH)
@@ -75,8 +78,8 @@ impl Drop for Handle {
         }
     }
 }
-unsafe fn open(path: &str, id: &str, access: u32) -> Option<Handle> {
-    let logi = id.starts_with("046D:");
+unsafe fn open(path: &str, id: &str, access: u32) -> Option<(Handle, HIDP_CAPS)> {
+    let logi = !id.starts_with("1532:");
     let h = CreateFileW(
         crate::wide(path).as_ptr(),
         access,
@@ -103,7 +106,13 @@ unsafe fn open(path: &str, id: &str, access: u32) -> Option<Handle> {
     let mut caps: HIDP_CAPS = zeroed();
     let status = HidP_GetCaps(data, &mut caps);
     HidD_FreePreparsedData(data);
-    if status != HIDP_STATUS_SUCCESS || caps.UsagePage < 0xff00 {
+    if status != HIDP_STATUS_SUCCESS {
+        return None;
+    }
+    if let Some(proto) = fps::protocol(id) {
+        return proto.accepts(path, &caps).then_some((file, caps));
+    }
+    if caps.UsagePage < 0xff00 {
         return None;
     }
     (if logi {
@@ -113,9 +122,9 @@ unsafe fn open(path: &str, id: &str, access: u32) -> Option<Handle> {
     } else {
         caps.FeatureReportByteLength == 91
     })
-    .then_some(file)
+    .then_some((file, caps))
 }
-unsafe fn transfer(h: HANDLE, p: &mut [u8; 20], write: bool) -> Option<()> {
+unsafe fn transfer(h: HANDLE, p: &mut [u8], write: bool, timeout: u32) -> Option<()> {
     let ev = CreateEventW(null(), 1, 0, null());
     if ev.is_null() {
         return None;
@@ -125,15 +134,15 @@ unsafe fn transfer(h: HANDLE, p: &mut [u8; 20], write: bool) -> Option<()> {
     op.hEvent = ev;
     let mut n = 0;
     let done = if write {
-        WriteFile(h, p.as_ptr(), 20, &mut n, &mut op)
+        WriteFile(h, p.as_ptr(), p.len() as u32, &mut n, &mut op)
     } else {
-        ReadFile(h, p.as_mut_ptr(), 20, &mut n, &mut op)
+        ReadFile(h, p.as_mut_ptr(), p.len() as u32, &mut n, &mut op)
     };
     if done == 0 {
         if GetLastError() != ERROR_IO_PENDING {
             return None;
         }
-        if WaitForSingleObject(ev, 180) != WAIT_OBJECT_0 {
+        if WaitForSingleObject(ev, timeout) != WAIT_OBJECT_0 {
             // Drain cancellation before the OS loses access to the stack buffers.
             CancelIoEx(h, &op);
             GetOverlappedResult(h, &op, &mut n, 1);
@@ -143,9 +152,12 @@ unsafe fn transfer(h: HANDLE, p: &mut [u8; 20], write: bool) -> Option<()> {
             return None;
         }
     }
-    (n == 20).then_some(())
+    (n as usize == p.len()).then_some(())
 }
-fn query(paths: &[String], id: &str) -> Option<String> {
+fn query(paths: &[String], id: &str) -> Option<Readings> {
+    if !eligible(id) {
+        return None;
+    }
     let mut candidates = paths.iter().filter(|p| {
         platform::device_id(p).as_deref() == Some(id) && unsafe { open(p, id, 0) }.is_some()
     });
@@ -154,7 +166,16 @@ fn query(paths: &[String], id: &str) -> Option<String> {
         return None;
     }
     unsafe {
-        let handle = open(path, id, GENERIC_READ | GENERIC_WRITE)?;
+        let proto = fps::protocol(id);
+        let access = if proto == Some(fps::Protocol::Beken) {
+            GENERIC_READ
+        } else {
+            GENERIC_READ | GENERIC_WRITE
+        };
+        let (handle, caps) = open(path, id, access)?;
+        if let Some(proto) = proto {
+            return proto.read(handle.0, &caps);
+        }
         let h = handle.0;
         let data = if id.starts_with("046D:") {
             let mut ready = true;
@@ -163,10 +184,10 @@ fn query(paths: &[String], id: &str) -> Option<String> {
                     return None;
                 }
                 ready = false;
-                transfer(h, &mut p, true)?;
+                transfer(h, &mut p, true, 180)?;
                 for _ in 0..12 {
                     let mut r = [0; 20];
-                    transfer(h, &mut r, false)?;
+                    transfer(h, &mut r, false, 180)?;
                     if r[..4] == p[..4] {
                         ready = true;
                         return Some(r);
@@ -188,18 +209,18 @@ fn query(paths: &[String], id: &str) -> Option<String> {
                 (HidD_GetFeature(h, r.as_mut_ptr().cast(), 91) != 0).then_some(r)
             })
         };
-        let parts = data.parts();
-        (!parts.is_empty()).then(|| parts.join("   \u{b7}   "))
+        Some(data)
     }
 }
 static BUSY: AtomicBool = AtomicBool::new(false);
 pub(super) fn populate(ids: &catalog::Inventory, rows: &mut [catalog::Row]) {
-    let targets: Vec<_> = ids.keys().filter(|id| eligible(id)).cloned().collect();
+    let mut targets: Vec<_> = ids.keys().filter(|id| eligible(id)).cloned().collect();
+    targets.sort_by_key(|id| fps::protocol(id) == Some(fps::Protocol::Beken));
     if targets.is_empty() {
         return;
     }
     for row in rows.iter_mut() {
-        if targets.iter().any(|id| row.detail.starts_with(id)) {
+        if targets.iter().any(|id| row.detail.starts_with(id)) && !row.detail.contains('\n') {
             row.detail.push_str("\nReadings unavailable")
         }
     }
@@ -226,10 +247,27 @@ pub(super) fn populate(ids: &catalog::Inventory, rows: &mut [catalog::Row]) {
     }
     let start = std::time::Instant::now();
     while let Ok((id, value)) =
-        rx.recv_timeout(Duration::from_secs(3).saturating_sub(start.elapsed()))
+        rx.recv_timeout(Duration::from_secs(7).saturating_sub(start.elapsed()))
     {
         if let Some(value) = value {
+            let model = value.model;
+            let percent = value
+                .battery
+                .as_deref()
+                .and_then(|s| s.strip_suffix('%'))
+                .and_then(|s| s.parse::<u8>().ok())
+                .filter(|v| *v <= 100);
+            let parts = value.parts();
+            if parts.is_empty() {
+                continue;
+            }
+            let value = parts.join("   \u{b7}   ");
             for row in rows.iter_mut().filter(|r| r.detail.starts_with(&id)) {
+                if let Some(name) = model {
+                    row.name = name.to_owned()
+                }
+                row.percent = percent;
+                row.source = source(&id);
                 if let Some(pos) = row.detail.find('\n') {
                     row.detail.replace_range(pos + 1.., &value)
                 }
@@ -246,4 +284,48 @@ fn exact_ids_only() {
     for id in ["046D:C52B", "1532:FFFF", "3837:100B", "046D:C0941"] {
         assert!(!eligible(id))
     }
+}
+
+#[test]
+fn fps_getters_are_separately_allowlisted() {
+    for id in [
+        "1038:FFFF",
+        "3554:FFFF",
+        "1D57:FA61",
+        "373B:FFFF",
+        "361D:0100",
+        "3367:1970",
+    ] {
+        assert!(!eligible(id))
+    }
+    for id in ["1038:1838", "3554:F505", "1D57:FA60", "373B:1216"] {
+        assert!(eligible(id))
+    }
+}
+fn source(id: &str) -> u32 {
+    u32::from_str_radix(&id.replace(':', ""), 16).unwrap_or(0)
+}
+pub(super) fn selected(key: u32) -> Option<u8> {
+    let mut ids = platform::mouse_ids()?;
+    ids.retain(|id, _| source(id) == key && eligible(id));
+    let (id, caps) = ids.first_key_value()?;
+    let mut rows = [catalog::passive(id, *caps)];
+    populate(&ids, &mut rows);
+    rows[0].percent
+}
+
+#[test]
+fn sources_are_unique_and_reader_ids_are_bounded() {
+    let mut keys = std::collections::BTreeSet::new();
+    let mut count = 0;
+    for (id, _) in catalog::FPS {
+        let key = source(id);
+        assert_ne!(key, 0);
+        assert!(keys.insert(key));
+        if eligible(id) {
+            count += 1;
+        }
+    }
+    assert_eq!(count, 45);
+    assert_eq!(source("1038:1838"), 0x10381838);
 }

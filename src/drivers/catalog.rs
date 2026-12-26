@@ -12,6 +12,8 @@ pub type Inventory = BTreeMap<String, Capabilities>;
 
 pub struct Row {
     pub name: String,
+    pub source: u32,
+    pub percent: Option<u8>,
     pub detail: String,
     pub status: &'static str,
 }
@@ -19,6 +21,8 @@ impl Row {
     pub fn new(name: impl Into<String>, detail: impl Into<String>, status: &'static str) -> Self {
         Self {
             name: name.into(),
+            source: 0,
+            percent: None,
             detail: detail.into(),
             status,
         }
@@ -78,13 +82,92 @@ pub(super) const RAZER: &[(&str, &str)] = &[
     ("1532:00BE", "Razer DeathAdder V4 Pro"),
     ("1532:00BF", "Razer DeathAdder V4 Pro"),
 ];
-const TABLES: [&[(&str, &str)]; 4] = [MCHOSE_V2, MCHOSE, LOGITECH, RAZER];
+// Display labels only. Reader capabilities are independently allowlisted.
+pub(super) const FPS: &[(&str, &str)] = &[
+    ("1038:1836", "SteelSeries Aerox 3"),
+    ("1038:1838", "SteelSeries Aerox 3 Wireless"),
+    ("1038:183A", "SteelSeries Aerox 3 Wireless"),
+    ("1038:1878", "SteelSeries Aerox 3 Wireless"),
+    ("1038:187A", "SteelSeries Aerox 3 Wireless"),
+    ("1038:1850", "SteelSeries Aerox 5"),
+    ("1038:1852", "SteelSeries Aerox 5 Wireless"),
+    ("1038:1854", "SteelSeries Aerox 5 Wireless"),
+    ("1038:185C", "SteelSeries Aerox 5 Wireless"),
+    ("1038:185E", "SteelSeries Aerox 5 Wireless"),
+    ("1038:1860", "SteelSeries Aerox 5 Wireless"),
+    ("1038:1862", "SteelSeries Aerox 5 Wireless"),
+    ("1038:1858", "SteelSeries Aerox 9 Wireless"),
+    ("1038:185A", "SteelSeries Aerox 9 Wireless"),
+    ("1038:1874", "SteelSeries Aerox 9 Wireless"),
+    ("1038:1876", "SteelSeries Aerox 9 Wireless"),
+    ("1038:182A", "SteelSeries Prime"),
+    ("1038:1856", "SteelSeries Prime"),
+    ("1038:182C", "SteelSeries Prime+"),
+    ("1038:1840", "SteelSeries Prime Wireless"),
+    ("1038:1842", "SteelSeries Prime Wireless"),
+    ("1038:184D", "SteelSeries Prime Mini"),
+    ("1038:1848", "SteelSeries Prime Mini Wireless"),
+    ("1038:184A", "SteelSeries Prime Mini Wireless"),
+    ("1038:1824", "SteelSeries Rival 3"),
+    ("1038:184C", "SteelSeries Rival 3"),
+    ("1038:1830", "SteelSeries Rival 3 Wireless"),
+    ("1038:1870", "SteelSeries Rival 3 Gen 2"),
+    ("1038:1872", "SteelSeries Rival 3 Wireless Gen 2"),
+    ("1038:183C", "SteelSeries Rival 5"),
+    ("1038:183E", "SteelSeries Rival 5"),
+    ("1038:1832", "SteelSeries Sensei Ten"),
+    ("1038:1834", "SteelSeries Sensei Ten"),
+    ("373B:1154", "ATK Zero"),
+    ("373B:124F", "ATK Zero 8K receiver"),
+    ("373B:1155", "ATK Zero 8K receiver"),
+    ("373B:11FE", "ATK A9 series receiver"),
+    ("373B:101B", "ATK Fire X receiver"),
+    ("373B:1085", "ATK / VXE 1K receiver"),
+    ("373B:133F", "ATK / VXE 1K receiver"),
+    ("373B:1216", "ATK / VXE NK receiver"),
+    ("3554:F58A", "VXE R1 series receiver"),
+    ("3554:F505", "VGN / VXE 4K receiver"),
+    ("1D57:FA60", "Shared Beken receiver"),
+    ("1D57:FA65", "Shared Beken receiver"),
+    ("1D57:FA61", "Attack Shark X3 family"),
+    ("1D57:212C", "Attack Shark G3 Pro family"),
+    ("3554:F58C", "VXE R1 Pro / Pro Max"),
+    ("3554:F58E", "VXE R1 SE receiver"),
+    ("3554:F58F", "VXE R1 SE / SE+"),
+    ("373B:1272", "VXE R1 Pro / Pro Max"),
+    ("373B:124C", "VXE R1 NK"),
+    ("3554:F50D", "Lamzu Atlantis / Thorn"),
+    ("3554:F510", "Lamzu Atlantis / Thorn"),
+    ("3554:F50F", "Lamzu Atlantis / Thorn"),
+    ("3554:F507", "Pulsar X2 V2 family"),
+    ("3554:F508", "Pulsar X2 V2 family"),
+    ("3554:F509", "Pulsar X2 V2 family"),
+    ("3367:1960", "Endgame Gear XM2we"),
+    ("3367:1961", "Endgame Gear XM2we"),
+    ("3367:1970", "Endgame Gear 4K receiver"),
+    ("361D:0100", "Finalmouse UltralightX"),
+    ("361D:0300", "Finalmouse Starlight X"),
+    ("361D:0301", "Finalmouse Starlight X"),
+    ("04A5:8005", "ZOWIE EC-CW"),
+    ("04A5:8006", "ZOWIE EC-CW receiver"),
+    ("04A5:8008", "ZOWIE U2 receiver"),
+    ("04A5:800A", "ZOWIE DW receiver"),
+    ("03F0:0F98", "HyperX Pulsefire Haste 2"),
+    ("03F0:0D97", "HyperX Pulsefire Haste 2"),
+    ("03F0:0AB5", "HyperX Pulsefire Haste 2 Core"),
+    ("03F0:0DA0", "HyperX Pulsefire Haste 2 Mini"),
+    ("03F0:028E", "HyperX Pulsefire Haste Wireless"),
+    ("03F0:048E", "HyperX Pulsefire Haste Wireless"),
+    ("0951:16E1", "HyperX Pulsefire Dart"),
+];
+const TABLES: [&[(&str, &str)]; 5] = [MCHOSE_V2, MCHOSE, LOGITECH, RAZER, FPS];
 
 pub fn passive(id: &str, caps: Capabilities) -> Row {
     let model = TABLES.into_iter().flatten().find(|(key, _)| *key == id);
     let (name, status) = match model {
         Some((_, name)) => (*name, "Read only"),
         None if super::telemetry::receiver(id) => ("Logitech LIGHTSPEED", "Read only"),
+        None if id.starts_with("1038:") => ("SteelSeries interface", "Unverified"),
         None if id.starts_with("046D:") => ("Logitech interface", "Unverified"),
         None if id.starts_with("1532:") => ("Razer interface", "Unverified"),
         None if id.starts_with("3837:") => ("MCHOSE interface", "Unverified"),
@@ -96,6 +179,9 @@ pub fn passive(id: &str, caps: Capabilities) -> Row {
     }
     if caps.horizontal {
         detail += "   ·   Horizontal scroll";
+    }
+    if matches!(id, "1D57:FA60" | "1D57:FA65") {
+        detail.push_str("\nAttack Shark and others · model unknown");
     }
     Row::new(name, detail, status)
 }
@@ -148,7 +234,22 @@ mod tests {
             let path = format!("#vid_{}&pid_{}&mi_02&col02#", &id[..4], &id[5..]).to_lowercase();
             assert!(super::super::choose(super::super::REGISTRY, &[path]).is_err());
         }
-        assert_eq!(seen.len(), 45);
+        assert_eq!(seen.len(), 120);
+    }
+    #[test]
+    fn shared_ids_never_guess_the_paired_mouse() {
+        for id in ["1D57:FA60", "1D57:FA65"] {
+            let row = passive(id, Default::default());
+            assert_eq!(row.name, "Shared Beken receiver");
+            assert!(row.detail.contains("model unknown"));
+        }
+        for id in ["3554:FA09", "373B:FFFF", "1D57:FFFF"] {
+            assert_eq!(passive(id, Default::default()).status, "Unsupported");
+        }
+        assert_eq!(
+            passive("1038:FFFF", Default::default()).status,
+            "Unverified"
+        );
     }
     #[test]
     fn receivers_are_not_model_ids() {

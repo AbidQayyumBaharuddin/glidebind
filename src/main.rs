@@ -39,6 +39,7 @@ const RESTORE_ICON: u32 = WM_APP + 21;
 const CALLBACK: u32 = WM_APP + 1;
 const CLASS: *const u16 = w!("GlideBindRust");
 struct Reply {
+    external: Option<(u32, Option<u8>)>,
     devices: Option<Vec<drivers::catalog::Row>>,
     job: Job,
     result: drivers::Result<State>,
@@ -51,10 +52,21 @@ fn worker(hwnd: usize) -> (Sender<Job>, Receiver<Reply>) {
     std::thread::spawn(move || {
         while let Ok(job) = rx.recv() {
             let mut original = None;
-            let result = drivers::execute(&job, &mut original);
+            let key = if matches!(job, Job::Battery) {
+                tray_source()
+            } else {
+                0
+            };
+            let external = (key != 0).then(|| (key, drivers::tray_reading(key)));
+            let result = if external.is_some() {
+                Err("External battery")
+            } else {
+                drivers::execute(&job, &mut original)
+            };
             let devices = matches!(job, Job::Scan).then(|| drivers::scan(result.as_ref().ok()));
             if back
                 .send(Reply {
+                    external,
                     devices,
                     job,
                     result,
@@ -149,6 +161,7 @@ impl App {
             writing: false,
             queued: None,
             view: View {
+                tray_source: tray_source(),
                 side: 3,
                 ..View::default()
             },
@@ -231,6 +244,7 @@ impl App {
     }
     unsafe fn reply(&mut self) {
         let Ok(Reply {
+            external,
             devices,
             job,
             result,
@@ -241,9 +255,29 @@ impl App {
         };
         self.busy = false;
         self.writing = false;
-        if let Ok(s) = result {
-            if self.level != Some(s.battery) {
-                self.level = Some(s.battery);
+        let key = self.view.tray_source;
+        let reading = if key == 0 {
+            if external.is_some() {
+                None
+            } else if let Ok(s) = result {
+                Some(Some(s.battery))
+            } else if matches!(job, Job::Battery) {
+                Some(None)
+            } else {
+                None
+            }
+        } else if let Some(rows) = devices.as_ref() {
+            Some(
+                rows.iter()
+                    .find(|r| r.source == key)
+                    .and_then(|r| r.percent),
+            )
+        } else {
+            external.filter(|(k, _)| *k == key).map(|(_, n)| n)
+        };
+        if let Some(level) = reading {
+            if self.level != level {
+                self.level = level;
                 tray(
                     self.h,
                     self.level,
@@ -275,10 +309,6 @@ impl App {
                     self.base = None;
                 }
             }
-        }
-        if matches!(job, Job::Battery) && result.is_err() {
-            self.level = None;
-            tray(self.h, None, self.style.accent, false, false);
         }
         if let Some(rows) = devices {
             if self.visible() && self.view.page == 4 {
@@ -354,6 +384,7 @@ impl App {
             return;
         }
         self.view = View {
+            tray_source: tray_source(),
             note: "Reading receiver...".into(),
             side: 3,
             ..View::default()
@@ -380,7 +411,10 @@ impl App {
         }
         self.renderer = None;
         self.layout = Layout::default();
-        self.view = View::default();
+        self.view = View {
+            tray_source: self.view.tray_source,
+            ..View::default()
+        };
         if matches!(self.queued, Some(Job::Read | Job::Scan)) {
             self.queued = None
         }
@@ -543,6 +577,31 @@ impl App {
                     }
                 }
                 return;
+            }
+            TraySource(key) => {
+                let value = if key == 0 {
+                    state.map(|s| s.battery)
+                } else {
+                    let Some(n) = self
+                        .view
+                        .devices
+                        .iter()
+                        .find(|r| r.source == key)
+                        .and_then(|r| r.percent)
+                    else {
+                        return;
+                    };
+                    Some(n)
+                };
+                if !pref("TraySource", key) {
+                    self.view.note = "Cannot save tray source".into()
+                } else {
+                    self.view.tray_source = key;
+                    self.level = value;
+                    self.warned = false;
+                    tray(self.h, value, self.style.accent, false, false);
+                    self.view.note = "Tray source saved".into();
+                }
             }
             Report => {
                 let text = report(state);

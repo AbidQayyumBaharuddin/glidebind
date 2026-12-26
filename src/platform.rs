@@ -63,6 +63,9 @@ fn set(key: &str, name: &str, value: Option<u32>) -> bool {
         }
     }
 }
+pub fn tray_source() -> u32 {
+    reg(PREF, "TraySource", 0)
+}
 pub fn pref(key: &str, value: u32) -> bool {
     set(PREF, key, Some(value))
 }
@@ -474,13 +477,25 @@ pub unsafe fn tray(h: HWND, n: Option<u8>, accent: u32, add: bool, low: bool) {
     copy(
         &mut ni.szTip,
         &format!(
-            "GlideBind  |  {}",
+            "GlideBind  |  {}  |  {}",
+            {
+                let key = tray_source();
+                if key == 0 {
+                    "A7 V2 Ultra+".to_owned()
+                } else {
+                    crate::drivers::catalog::passive(
+                        &format!("{:04X}:{:04X}", key >> 16, key & 65535),
+                        Default::default(),
+                    )
+                    .name
+                }
+            },
             n.map_or_else(|| "Receiver unavailable".into(), |v| format!("{v}%"))
         ),
     );
     if low {
         ni.uFlags |= NIF_INFO;
-        copy(&mut ni.szInfoTitle, "A7 V2 Ultra+");
+        copy(&mut ni.szInfoTitle, "GlideBind battery");
         copy(
             &mut ni.szInfo,
             "Battery is at 15% or less. Connect the charging cable.",

@@ -3,6 +3,9 @@
 pub mod catalog;
 pub mod mchose;
 mod telemetry;
+pub fn tray_reading(key: u32) -> Option<u8> {
+    telemetry::selected(key)
+}
 use crate::platform;
 use catalog::{Inventory, Row};
 use std::path::PathBuf;
@@ -181,7 +184,16 @@ mod tests {
     use super::*;
     #[test]
     fn mixed_inventory_keeps_a_single_write_target() {
-        let ids = ["3837:100B", "046D:C08B", "1532:00C0", "3837:4015"];
+        let ids = [
+            "3837:100B",
+            "046D:C08B",
+            "1532:00C0",
+            "3837:4015",
+            "1038:1838",
+            "373B:1154",
+            "3554:F58A",
+            "1D57:FA60",
+        ];
         let paths: Vec<_> = ids
             .iter()
             .map(|id| {
@@ -196,10 +208,13 @@ mod tests {
             .collect();
         let rows = classify(inventory.clone(), Some(&mchose::sample().panel()), None);
         assert_eq!(rows.iter().filter(|r| r.status == "Supported").count(), 1);
-        assert_eq!(rows.iter().filter(|r| r.status == "Read only").count(), 3);
+        assert_eq!(
+            rows.iter().filter(|r| r.status == "Read only").count(),
+            ids.len() - 1
+        );
         let sibling = catalog::paired(&[55, 56, 24, 64, 1, 2, 3, 4, 0, 78, 0]).unwrap();
         let rows = classify(inventory, None, Some(sibling));
-        assert_eq!(rows.len(), 4);
+        assert_eq!(rows.len(), ids.len());
         assert!(rows.iter().all(|r| r.status == "Read only"));
     }
     #[test]

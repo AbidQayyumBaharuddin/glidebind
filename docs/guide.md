@@ -29,7 +29,7 @@ The title bar has Refresh, Advanced and Hide to tray (×). In Advanced, the back
 - Side buttons support A–Z and F1–F12 with Ctrl, Alt and Shift. Reset restores the factory action. Macro assignments are protected.
 - Advanced contains Windows, Light and Dark themes, Windows or custom accent, performance mode, lift-off, active DPI adjustments, sleep, debounce, backup, restore and diagnostics. Transparency follows Windows settings with a solid fallback.
 - An optional application rule selects one of three onboard profiles when an executable gains focus. The previous profile is restored when leaving mapped apps if the receiver responds. Verify the active profile after interrupted switches.
-- The tray polls the battery every five minutes. A warning at 15% or below rearms above 20%. Windows may suppress alerts. The overview refreshes at 1.5-second intervals.
+- Choose a percentage source under **Devices → Tray battery**. The default is the A7. The selection follows the USB VID/PID, including a replacement with the same ID. Changing from a cable to a receiver may require a new selection. Unavailable readings clear the tray number. Rescan to refresh the panel. The tray checks the selected source every five minutes. A warning at 15% or below rearms above 20%. Windows may suppress alerts. The overview refreshes at 1.5-second intervals.
 
 ## Devices
 
