@@ -1,6 +1,6 @@
 [package]
 name = "glidebind"
-version = "0.8.0-alpha"
+version = "0.8.1-alpha"
 edition = "2021"
 license = "AGPL-3.0-only"
 build = "build.rs"
