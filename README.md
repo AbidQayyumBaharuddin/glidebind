@@ -23,7 +23,7 @@ Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from t
 
 ## Help test a mouse
 
-**New in v0.8.1-alpha** � Repeated sign-in launches leave the panel alone. DPI edits must start and end on the track. GlideBind retries a timed-out A7 pre-write read once without repeating a settings write.
+**New in v0.8.1-alpha** — Repeated sign-in launches leave the panel alone. DPI edits must start and end on the track. GlideBind retries a timed-out A7 pre-write read once without repeating a settings write.
 
 **Experimental readers** provide battery queries for selected Pulsar, Endgame Gear, ZOWIE, Finalmouse and HyperX devices. Check **Devices → Scan again** for available DPI and polling-rate readings. ZOWIE and some HyperX models are battery-only. A **~** marks a voltage estimate. The tray shows a number without this marker. [Check coverage by connection](docs/compatibility.md#fps-mouse-discovery).
 
