@@ -6,7 +6,7 @@
 
 Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from the Windows system tray. GlideBind runs as one native executable. Open the panel when you need it and press **Esc** to put it away.
 
-[Download v0.8.0-alpha for Windows x64](https://github.com/AbidQayyumBaharuddin/glidebind/releases/tag/v0.8.0-alpha) · [Hardware compatibility](docs/compatibility.md)
+[Download v0.8.1-alpha for Windows x64](https://github.com/AbidQayyumBaharuddin/glidebind/releases/tag/v0.8.1-alpha) · [Hardware compatibility](docs/compatibility.md)
 
 [Help test a mouse](#help-test-a-mouse) · [Get started](#get-started) · [Controls](#controls) · [Backups and recovery](docs/guide.md#recovery) · [Build](#build) · [Testing](TESTING.md)
 
@@ -14,7 +14,7 @@ Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from t
 
 **Only one mouse has been tested for configuration.** GlideBind verified the MCHOSE A7 V2 Ultra+ with its stock 2.4 GHz receiver and mouse firmware **5.46.2.4**. **A single click writes the selected setting to the mouse.** Export your profiles in M HUB before changing settings.
 
-| Area | What to expect in v0.8.0-alpha |
+| Area | What to expect in v0.8.1-alpha |
 | --- | --- |
 | Other mice | Selected MCHOSE models have read-only detection. All non-A7 vendor readings are experimental and have only been tested with simulated responses. Battery, DPI or polling rate may be missing or incorrect. |
 | Connections | No configuration over Bluetooth or a USB cable. Dock controls and firmware updates are unsupported. Shared receivers can hide the paired model. |
@@ -23,7 +23,9 @@ Check your battery, switch profiles and tune your **MCHOSE A7 V2 Ultra+** from t
 
 ## Help test a mouse
 
-**v0.8.0-alpha** adds battery queries for selected Pulsar, Endgame Gear, ZOWIE, Finalmouse and HyperX devices. Check **Devices → Scan again** for available DPI and polling-rate readings. ZOWIE and some HyperX models are battery-only. A **~** marks a voltage estimate. The tray shows a number without this marker. [Check coverage by connection](docs/compatibility.md#fps-mouse-discovery).
+**New in v0.8.1-alpha** � Repeated sign-in launches leave the panel alone. DPI edits must start and end on the track. GlideBind retries a timed-out A7 pre-write read once without repeating a settings write.
+
+**Experimental readers** provide battery queries for selected Pulsar, Endgame Gear, ZOWIE, Finalmouse and HyperX devices. Check **Devices → Scan again** for available DPI and polling-rate readings. ZOWIE and some HyperX models are battery-only. A **~** marks a voltage estimate. The tray shows a number without this marker. [Check coverage by connection](docs/compatibility.md#fps-mouse-discovery).
 
 Have a mouse to test? A missing device is useful evidence too. Choose **Issues → New issue** and use one report per model and connection.
 
@@ -46,7 +48,7 @@ A matching reading helps validate that specific model, firmware and connection. 
 **Check your hardware first.** Only one A7 V2 Ultra+ has been tested, using its stock 2.4 GHz receiver and mouse firmware 5.46.2.4. Other models are limited to detection or experimental read-only queries. Bluetooth configuration, wired configuration, docks and firmware updates remain unsupported. [See the exact compatibility checks](docs/guide.md#compatibility-and-precautions).
 
 1. Export each onboard profile from M HUB as a fallback. Close M HUB and any earlier GlideBind or M-Helper instance.
-2. Use the matching v0.8.0-alpha ZIP and checksum for these features. Compare the SHA-256 hash with the checksum before extracting the ZIP. You can also [build locally](#build). Put the folder where you intend to keep it.
+2. Use the matching v0.8.1-alpha ZIP and checksum for these features. Compare the SHA-256 hash with the checksum before extracting the ZIP. You can also [build locally](#build). Put the folder where you intend to keep it.
 3. Run `GlideBind.exe` without administrator privileges. Wake the mouse and open **Devices** to check compatibility. For A7 configuration, connect just one A7 receiver.
 4. On a supported A7, choose **Advanced → Back up** for each profile you use. **Settings take effect immediately.** Wait for verification before making another change or disconnecting.
 

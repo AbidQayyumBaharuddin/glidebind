@@ -1,3 +1,9 @@
+# 0.8.1-alpha
+
+- Keep the panel closed at sign-in even when Windows launches GlideBind twice. A duplicate tray launch also leaves an open panel undisturbed.
+- Ignore DPI gestures that start or end on the numeric label.
+- Retry a missed A7 pre-write read once. Never resend a settings write automatically.
+
 # 0.8.0-alpha
 
 - Apply mouse settings immediately on selection. GlideBind still checks the device revision and verifies the result.
