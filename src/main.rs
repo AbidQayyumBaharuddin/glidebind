@@ -868,11 +868,17 @@ fn main() {
     unsafe {
         SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
         SetProcessDPIAware();
+        let tray_only = std::env::args_os().any(|s| s == "--tray");
         let mutex = CreateMutexW(null(), 1, w!("Local\\MHelperA7V2"));
         if mutex.is_null() {
             return;
         }
         if GetLastError() == ERROR_ALREADY_EXISTS {
+            // A repeated sign-in launch must not toggle an existing panel.
+            if tray_only {
+                CloseHandle(mutex);
+                return;
+            }
             let h = FindWindowW(CLASS, null());
             if !h.is_null() {
                 PostMessageW(h, SHOW, 0, 0);
@@ -916,7 +922,7 @@ fn main() {
         }
         let restart = RegisterWindowMessageW(w!("TaskbarCreated"));
         let mut app = App::new(h);
-        if std::env::args_os().any(|s| s == "--tray") {
+        if tray_only {
             app.start(Job::Battery)
         } else {
             app.open()

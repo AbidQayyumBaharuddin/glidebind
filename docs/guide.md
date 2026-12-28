@@ -6,6 +6,8 @@
 
 Exit the earlier GlideBind or M-Helper tray first. Extract the package and run GlideBind.exe without elevation. The single executable contains the panel and the background monitor. A second launch toggles the existing panel. Use the tray menu for automatic profiles, startup and Exit. Move the executable to its permanent location before enabling startup.
 
+**Start with Windows** is optional. Right-click the battery percentage in the system tray (check the hidden icons menu) and tick **Start with Windows**. At sign-in, GlideBind starts in the tray with the panel closed. Left-click the icon to open it. Untick the same option to disable startup. If you move the executable, enable startup again from the new location.
+
 Existing appearance settings, automatic profile rules and compatible local backups are shared with the earlier build. If an old startup shortcut is enabled, disable it in the old app before switching builds.
 
 ## Tray memory

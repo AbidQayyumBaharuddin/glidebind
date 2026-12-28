@@ -62,6 +62,8 @@ Hover or tab to a setting for a hint in the status line. Use **DPI**, **Buttons*
 
 <img src="docs/images/multi.png" width="390" alt="Simulated battery source selection with a SteelSeries mouse selected">
 
+**Start with Windows** is optional. Right-click the battery percentage in the system tray (check the hidden icons menu) and tick **Start with Windows**. At sign-in, GlideBind starts in the tray with the panel closed. Left-click the icon to open it. Untick the same option to disable startup. If you move the executable, enable startup again from the new location.
+
 **The tray number is the battery percentage.** Left-click to open the panel. Right-click for automatic profiles, startup and Exit. The tray checks every five minutes and warns at 15% or below. Windows may suppress notifications.
 
 | In the overview | What you can do |

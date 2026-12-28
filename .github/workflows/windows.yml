@@ -88,12 +88,20 @@ jobs:
             }
             throw "Panel visibility did not reach $visible"
           }
+          function Test-QuietLaunch([bool]$visible) {
+            $duplicate = Start-Process $exe -ArgumentList '--tray' -WindowStyle Hidden -PassThru
+            if (!$duplicate.WaitForExit(10000) -or $duplicate.ExitCode -ne 0) { throw 'Duplicate launch failed' }
+            Start-Sleep -Milliseconds 500
+            [void](Wait-PanelState $visible)
+          }
           try {
             $h = Wait-PanelState $false
+            Test-QuietLaunch $false
             for ($n=0; $n -lt 2; $n++) {
               $second = Start-Process $exe -WindowStyle Hidden -PassThru
               if (!$second.WaitForExit(10000) -or $second.ExitCode -ne 0) { throw 'Second launch failed' }
               $h = Wait-PanelState $true
+              Test-QuietLaunch $true
               if (![Panel]::PostMessage($h,16,0,0)) { throw 'Hide failed' }
               $h = Wait-PanelState $false
             }
